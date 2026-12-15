@@ -1,0 +1,254 @@
+:root {
+  --fond: #FBF5EE; --carte: #FFFFFF; --encre: #2B2238; --doux: #776C80; --ligne: #EDE3DA;
+  --prune: #6B3E75; --corail: #E8735A; --rose: #F8DED7; --menthe: #CFE8DA; --miel: #F4D58D;
+  --vert: #5DA572; --jaune: #D9A93A; --gris: #9A93A0;
+  --ombre: 0 1px 2px rgba(43,34,56,.06), 0 6px 20px rgba(43,34,56,.06);
+  --r: 20px; --nav: 64px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --fond: #1A1520; --carte: #251E2C; --encre: #F3ECF5; --doux: #A99FB2; --ligne: #3A3142;
+    --prune: #C99AD3; --corail: #F08E77; --rose: #4A2E36; --menthe: #24392E; --miel: #4A3D1E;
+    --ombre: 0 1px 2px rgba(0,0,0,.3); color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--fond); color: var(--encre); font: 16px/1.45 Nunito, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+body { padding: env(safe-area-inset-top) 0 calc(var(--nav) + env(safe-area-inset-bottom)); min-height: 100dvh; }
+main { max-width: 560px; margin: 0 auto; padding: 18px 16px 28px; }
+h1, h2, h3 { font-family: Fraunces, Georgia, serif; font-weight: 700; margin: 0; letter-spacing: -.01em; }
+h1 { font-size: clamp(26px, 7vw, 32px); }
+h2 { font-size: 20px; }
+h3 { font-size: 17px; }
+p { margin: 0; }
+.doux { color: var(--doux); font-size: 14px; }
+.pile > * + * { margin-top: 14px; }
+.ligne { display: flex; gap: 10px; align-items: center; }
+.ligne.entre { justify-content: space-between; }
+.carte { background: var(--carte); border-radius: var(--r); padding: 18px; box-shadow: var(--ombre); }
+.carte.rose { background: var(--rose); box-shadow: none; }
+.carte.menthe { background: var(--menthe); box-shadow: none; }
+.etiquette { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--prune); }
+button, .bouton { font: inherit; font-weight: 800; border: 0; border-radius: 14px; padding: 12px 18px; min-height: 44px; cursor: pointer;
+  background: var(--prune); color: #fff; transition: transform .12s, opacity .12s; }
+@media (prefers-color-scheme: dark) { button, .bouton { color: #1A1520; } }
+button:active { transform: scale(.97); }
+button:disabled { opacity: .45; }
+button.leger { background: transparent; color: var(--prune); padding: 10px 12px; }
+button.contour { background: transparent; color: var(--encre); box-shadow: inset 0 0 0 2px var(--ligne); }
+button.plein { width: 100%; }
+input, textarea, select { font: inherit; color: inherit; width: 100%; padding: 12px 14px; border-radius: 14px; border: 2px solid var(--ligne); background: var(--fond); min-height: 46px; }
+input:focus, textarea:focus { outline: none; border-color: var(--prune); }
+textarea { resize: vertical; min-height: 84px; }
+label { display: block; font-weight: 800; font-size: 14px; margin-bottom: 6px; }
+
+/* En-tête */
+.entete { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 18px; }
+.duo { font-size: 30px; letter-spacing: -6px; }
+.compte { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; margin-top: 10px; }
+.compte b { display: block; font-family: Fraunces, serif; font-size: 28px; line-height: 1.1; }
+.compte span { font-size: 12px; color: var(--doux); }
+.serie { display: inline-flex; gap: 6px; align-items: center; background: var(--miel); padding: 4px 12px; border-radius: 99px; font-weight: 800; font-size: 14px; }
+
+/* Question du jour */
+.question { font-family: Fraunces, serif; font-size: 21px; line-height: 1.3; margin: 8px 0 14px; }
+.bulle-rep { background: var(--fond); border-radius: 16px; padding: 12px 14px; }
+.bulle-rep .qui { font-size: 13px; font-weight: 800; color: var(--doux); margin-bottom: 2px; }
+.verrou { text-align: center; padding: 14px; color: var(--doux); }
+
+/* Humeurs */
+.humeurs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.humeurs button { background: var(--fond); color: inherit; font-size: 26px; padding: 8px 0; }
+.humeurs button.choisi { background: var(--rose); box-shadow: inset 0 0 0 2px var(--corail); }
+.deux-humeurs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.deux-humeurs > div { background: var(--fond); border-radius: 16px; padding: 12px; text-align: center; }
+.deux-humeurs .e { font-size: 34px; }
+
+/* Petits mots */
+.mot { padding: 12px 14px; border-radius: 16px; background: var(--fond); }
+.mot.de-moi { background: var(--menthe); }
+.mot.scelle { text-align: center; background: repeating-linear-gradient(45deg, var(--rose), var(--rose) 10px, var(--fond) 10px, var(--fond) 20px); font-weight: 800; }
+
+/* Jeux */
+.tuiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tuile { text-align: left; background: var(--carte); color: inherit; box-shadow: var(--ombre); border-radius: var(--r); padding: 16px; min-height: 120px; display: flex; flex-direction: column; justify-content: space-between; position: relative; }
+.tuile .ic { font-size: 30px; }
+.tuile b { font-family: Fraunces, serif; font-size: 18px; }
+.tuile .badge, .pastille { position: absolute; top: 10px; right: 10px; background: var(--corail); color: #fff; border-radius: 99px; font-size: 12px; font-weight: 800; padding: 2px 8px; font-style: normal; }
+.tuile.large { grid-column: 1 / -1; min-height: 0; flex-direction: row; align-items: center; gap: 14px; justify-content: flex-start; }
+.scores { display: grid; grid-template-columns: 1fr auto auto; gap: 6px 14px; font-size: 15px; }
+.scores .t { font-weight: 800; color: var(--doux); font-size: 13px; }
+
+/* Wordle */
+.grille { display: grid; grid-template-rows: repeat(6, 1fr); gap: 6px; width: min(100%, 320px); margin: 6px auto 16px; }
+.rangee { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.case { aspect-ratio: 1; display: grid; place-items: center; font: 800 clamp(22px, 7vw, 28px) Nunito, sans-serif; border-radius: 10px; border: 2px solid var(--ligne); text-transform: uppercase; background: var(--carte); }
+.case.pleine { border-color: var(--doux); animation: pop .1s; }
+.case.c0 { background: var(--gris); border-color: var(--gris); color: #fff; }
+.case.c1 { background: var(--jaune); border-color: var(--jaune); color: #fff; }
+.case.c2 { background: var(--vert); border-color: var(--vert); color: #fff; }
+.case.revele { animation: flip .4s both; }
+@keyframes pop { 50% { transform: scale(1.08); } }
+@keyframes flip { 0% { transform: rotateX(90deg); } 100% { transform: none; } }
+.clavier { display: grid; gap: 6px; user-select: none; }
+.clavier .r { display: flex; gap: 5px; justify-content: center; }
+.clavier button { flex: 1; min-width: 0; padding: 0; height: 52px; background: var(--ligne); color: var(--encre); font-size: 15px; border-radius: 8px; }
+.clavier button.large { flex: 1.6; font-size: 13px; }
+.clavier .c0 { background: var(--gris); color: #fff; } .clavier .c1 { background: var(--jaune); color: #fff; } .clavier .c2 { background: var(--vert); color: #fff; }
+.mini-grille { display: inline-grid; gap: 3px; }
+.mini-grille .rangee { gap: 3px; grid-template-columns: repeat(5, 14px); }
+.mini-grille i { width: 14px; height: 14px; border-radius: 3px; background: var(--gris); }
+.mini-grille i.c1 { background: var(--jaune); } .mini-grille i.c2 { background: var(--vert); }
+
+/* Listes de jeux */
+.item { display: flex; gap: 12px; align-items: center; padding: 14px; background: var(--carte); border-radius: 16px; box-shadow: var(--ombre); }
+.item .pochette { width: 56px; height: 56px; border-radius: 10px; background: var(--rose); display: grid; place-items: center; font-size: 26px; flex: none; object-fit: cover; }
+.item .corps { flex: 1; min-width: 0; }
+.item .titre { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.choix-quiz { display: grid; gap: 8px; margin-top: 10px; }
+.choix-quiz button { background: var(--fond); color: inherit; text-align: left; font-weight: 600; }
+.choix-quiz button.bon { background: var(--menthe); box-shadow: inset 0 0 0 2px var(--vert); }
+.choix-quiz button.faux { background: var(--rose); box-shadow: inset 0 0 0 2px var(--corail); }
+.lecteur { width: 64px; height: 64px; border-radius: 50%; font-size: 26px; padding: 0; flex: none; }
+.resultat-deezer { display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 14px; }
+.resultat-deezer.choisi { background: var(--rose); }
+.resultat-deezer img { width: 48px; height: 48px; border-radius: 8px; }
+.resultat-deezer button { min-height: 40px; padding: 8px 12px; }
+
+/* Souvenirs */
+.frise { position: relative; padding-left: 22px; }
+.frise::before { content: ''; position: absolute; left: 6px; top: 8px; bottom: 8px; width: 2px; background: var(--ligne); }
+.souvenir { position: relative; margin-bottom: 18px; }
+.souvenir::before { content: ''; position: absolute; left: -21px; top: 18px; width: 12px; height: 12px; border-radius: 50%; background: var(--corail); box-shadow: 0 0 0 4px var(--fond); }
+.souvenir img { width: 100%; border-radius: 14px; display: block; margin: 10px 0 4px; max-height: 70vh; object-fit: cover; }
+.annee { font-family: Fraunces, serif; font-size: 22px; margin: 6px 0 12px -22px; color: var(--prune); }
+.apercu-photo { width: 100%; border-radius: 14px; max-height: 260px; object-fit: cover; }
+
+/* Calendrier des humeurs */
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+.cal .j { aspect-ratio: 1; border-radius: 10px; background: var(--fond); font-size: 11px; display: flex; flex-direction: column; justify-content: center; line-height: 1.05; }
+.cal .j .e { font-size: 15px; }
+.cal .t { font-size: 11px; color: var(--doux); font-weight: 800; }
+
+/* Navigation */
+#tabs { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--carte); border-top: 1px solid var(--ligne);
+  padding-bottom: env(safe-area-inset-bottom); z-index: 10; }
+#tabs[hidden] { display: none; }
+#tabs button { background: none; color: var(--doux); border-radius: 0; height: var(--nav); padding: 6px 0; font-size: 11px; display: flex; flex-direction: column; align-items: center; gap: 2px; position: relative; }
+#tabs button span { font-size: 22px; filter: grayscale(1); opacity: .6; }
+#tabs button.actif { color: var(--prune); }
+#tabs button.actif span { filter: none; opacity: 1; }
+#tabs .pastille { top: 6px; right: calc(50% - 26px); width: 10px; height: 10px; padding: 0; }
+
+#toast { position: fixed; left: 50%; bottom: calc(var(--nav) + 16px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
+  background: var(--encre); color: var(--fond); padding: 10px 18px; border-radius: 99px; font-weight: 800; transition: .2s; z-index: 20; max-width: 90vw; text-align: center; }
+#toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+.retour { margin: -6px 0 10px -12px; }
+.accueil-entree { min-height: 85dvh; display: flex; flex-direction: column; justify-content: center; }
+.logo { font-size: 64px; text-align: center; }
+.onglets-entree { display: grid; grid-template-columns: 1fr 1fr; background: var(--ligne); border-radius: 14px; padding: 4px; gap: 4px; }
+.onglets-entree button { background: none; color: var(--doux); min-height: 40px; padding: 8px; }
+.onglets-entree button.actif { background: var(--carte); color: var(--encre); box-shadow: var(--ombre); }
+.vide { text-align: center; padding: 30px 10px; color: var(--doux); }
+.vide .ic { font-size: 40px; margin-bottom: 6px; }
+.apparait { animation: apparait .2s ease-out; }
+@keyframes apparait { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+
+/* ===== Thème « dark fantasy » (jeu de rôle) : pierre sombre, or terni, rouge sang ===== */
+html:root, html:root[data-theme] {
+  color-scheme: dark;
+  --fond: #0d0b0a; --carte: #1a1512; --encre: #ece0c6; --doux: #a7987c; --ligne: #3b3026;
+  --prune: #c9a24a; --corail: #a3262a; --rose: #2a1a17; --menthe: #1d2118; --miel: #3a2a12;
+  --vert: #4d7d3a; --jaune: #b8862e; --gris: #3e3934; --or: #c9a24a; --or-clair: #f0d48a; --sang: #8e1f22;
+  --ombre: 0 0 0 1px #000, 0 10px 30px rgba(0,0,0,.55);
+}
+body { background:
+  radial-gradient(ellipse 80% 50% at 50% -10%, rgba(163,38,42,.28), transparent 70%),
+  radial-gradient(ellipse 60% 40% at 50% 110%, rgba(201,162,74,.10), transparent 70%),
+  repeating-linear-gradient(45deg, rgba(255,255,255,.012) 0 2px, transparent 2px 6px), #0d0b0a fixed;
+  font-family: 'Alegreya Sans', system-ui, sans-serif; }
+h1, h2, h3, .question, .compte b, .annee, .tuile b { font-family: Cinzel, Georgia, serif; letter-spacing: .02em; }
+h1 { color: var(--or-clair); text-shadow: 0 2px 0 #000, 0 0 18px rgba(201,162,74,.35); }
+.etiquette { font-family: Cinzel, serif; color: var(--or); letter-spacing: .14em; }
+.etiquette::before, .etiquette::after { content: '◆'; font-size: 8px; margin: 0 8px; vertical-align: 2px; opacity: .7; }
+.etiquette::before { margin-left: 0; }
+
+/* Cadres façon interface de jeu : bordure dorée biseautée, coins ornés */
+.carte, .tuile, .item { background: linear-gradient(180deg, #221b16, #15110e); border: 1px solid #5a4630; border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgba(240,212,138,.06), inset 0 0 30px rgba(0,0,0,.6), var(--ombre); position: relative; }
+.carte::before, .tuile::before { content: ''; position: absolute; inset: 4px; border: 1px solid rgba(201,162,74,.22); border-radius: 3px; pointer-events: none; }
+.carte.rose { background: linear-gradient(180deg, #3a1517, #1e0d0d); border-color: #7a2a26; }
+.carte.menthe { background: linear-gradient(180deg, #1f2419, #121510); border-color: #4a5a32; }
+.bulle-rep, .mot, .deux-humeurs > div, .cal .j, .humeurs button, .choix-quiz button { background: rgba(0,0,0,.35); border: 1px solid #3b3026; border-radius: 4px; }
+.mot.de-moi { background: rgba(77,125,58,.14); border-color: #3f5a30; }
+.mot.scelle { background: repeating-linear-gradient(45deg, #2a1416 0 10px, #1a1210 10px 20px); color: var(--or-clair); border-color: var(--sang); }
+.question { color: var(--or-clair); }
+
+/* Boutons : sceau rouge et or */
+button, .bouton { font-family: Cinzel, serif; letter-spacing: .06em; border-radius: 4px; color: #f6e7c1;
+  background: linear-gradient(180deg, #b3302f, #7c1a1c); border: 1px solid #d9b45f;
+  box-shadow: inset 0 1px 0 rgba(255,220,160,.35), inset 0 -2px 0 rgba(0,0,0,.4), 0 3px 10px rgba(0,0,0,.6); text-shadow: 0 1px 0 #000; }
+button:hover { filter: brightness(1.12); }
+button.leger { background: none; border: 0; box-shadow: none; color: var(--or); text-shadow: none; }
+button.contour { background: rgba(0,0,0,.3); color: var(--or-clair); border: 1px solid #6b5434; box-shadow: none; }
+.humeurs button, .choix-quiz button, .clavier button { font-family: 'Alegreya Sans', sans-serif; text-shadow: none; box-shadow: none; }
+.humeurs button.choisi { background: rgba(201,162,74,.18); box-shadow: inset 0 0 0 1px var(--or), 0 0 12px rgba(201,162,74,.35); }
+.choix-quiz button { color: var(--encre); }
+.choix-quiz button.bon { background: rgba(77,125,58,.3); box-shadow: inset 0 0 0 1px #6aa04f; }
+.choix-quiz button.faux { background: rgba(142,31,34,.35); box-shadow: inset 0 0 0 1px #c4433f; }
+input, textarea, select { background: rgba(0,0,0,.45); border: 1px solid #4a3b2c; border-radius: 4px; color: var(--encre); }
+input:focus, textarea:focus { border-color: var(--or); box-shadow: 0 0 0 3px rgba(201,162,74,.15); }
+input[type=date], input[type=datetime-local] { color-scheme: dark; }
+
+.serie { background: linear-gradient(180deg, #4a2f10, #2a1a08); border: 1px solid #8a6a2e; color: var(--or-clair); border-radius: 3px; font-family: Cinzel, serif; }
+.compte b { color: var(--or-clair); }
+.duo { letter-spacing: 0; font-size: 26px; filter: drop-shadow(0 0 6px rgba(201,162,74,.5)); }
+
+/* Wordle : tuiles de pierre gravées */
+.case { background: linear-gradient(180deg, #2a231d, #1a1511); border: 1px solid #4a3b2c; border-radius: 3px; font-family: Cinzel, serif; color: var(--or-clair); box-shadow: inset 0 2px 6px rgba(0,0,0,.6); }
+.case.pleine { border-color: var(--or); }
+.case.c0 { background: #2b2826; border-color: #2b2826; color: #8d847a; }
+.case.c1 { background: linear-gradient(180deg, #c99a3a, #8f6a20); border-color: #e2bf6a; }
+.case.c2 { background: linear-gradient(180deg, #5c9444, #345f26); border-color: #86c06a; }
+.clavier button { background: #2a231d; color: var(--encre); border: 1px solid #3f342a; }
+.clavier .c0 { background: #171412; color: #6d655d; }
+.mini-grille i { background: #3a3430; }
+
+.tuile .ic, .lecteur { filter: drop-shadow(0 0 8px rgba(201,162,74,.4)); }
+.tuile .badge, .pastille { background: var(--sang); border: 1px solid var(--or); }
+.frise::before { background: linear-gradient(var(--or), transparent); }
+.souvenir::before { background: var(--sang); border: 1px solid var(--or); box-shadow: 0 0 10px rgba(163,38,42,.7); border-radius: 2px; transform: rotate(45deg); }
+.souvenir img, .apercu-photo { border: 1px solid #5a4630; border-radius: 3px; }
+
+/* Barre du bas : barre d'actions */
+#tabs { background: linear-gradient(180deg, #1b1512, #0b0908); border-top: 1px solid #5a4630; box-shadow: 0 -8px 24px rgba(0,0,0,.7); }
+#tabs button { background: none; border: 0; box-shadow: none; text-shadow: none; color: #7d705d; font-family: Cinzel, serif; letter-spacing: .04em; }
+#tabs button span { filter: grayscale(1) brightness(.7); }
+#tabs button.actif { color: var(--or-clair); }
+#tabs button.actif::before { content: ''; position: absolute; top: 0; left: 25%; right: 25%; height: 2px; background: var(--or); box-shadow: 0 0 10px var(--or); }
+#tabs button.actif span { filter: drop-shadow(0 0 6px rgba(201,162,74,.6)); }
+#toast { background: #1a1512; color: var(--or-clair); border: 1px solid var(--or); border-radius: 4px; font-family: Cinzel, serif; }
+
+/* Écran d'entrée : choix du personnage */
+.blason { text-align: center; font-size: 56px; color: var(--or); text-shadow: 0 0 24px rgba(201,162,74,.6); line-height: 1; }
+.titre-entree { text-align: center; font-size: clamp(32px, 9vw, 44px); }
+.heros { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.heros-carte { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 8px 16px; min-height: 190px;
+  background: linear-gradient(180deg, #231b16, #120e0c); border: 1px solid #5a4630; color: var(--encre); text-shadow: none; }
+.heros-carte .portrait { width: 84px; height: 84px; display: grid; place-items: center; font-size: 42px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, #3a2a1c, #0d0a08); border: 2px solid var(--or); box-shadow: 0 0 0 4px #1a1411, 0 0 0 5px #5a4630; }
+.heros-carte b { font-size: 20px; color: var(--or-clair); }
+.heros-carte .doux { font-family: 'Alegreya Sans', sans-serif; letter-spacing: 0; }
+.heros-carte.choisi { border-color: var(--or); background: linear-gradient(180deg, #3a1a17, #160c0b); box-shadow: 0 0 0 1px var(--or), 0 0 28px rgba(201,162,74,.3); }
+.heros-carte.choisi .portrait { box-shadow: 0 0 0 4px #1a1411, 0 0 0 5px var(--or), 0 0 24px rgba(201,162,74,.6); }
+.duo { white-space: nowrap; }
+.clavier button.large { font-size: 11px; letter-spacing: 0; }
+.choix-quiz button { font-family: "Alegreya Sans", sans-serif; letter-spacing: 0; font-size: 17px; }
+.choix-quiz button:disabled { opacity: 1; color: var(--doux); }
+.choix-quiz button.bon, .choix-quiz button.faux { color: var(--encre); }
+.badge-cat { font-size: 12px; padding: 3px 9px; border-radius: 3px; border: 1px solid #5a4630; background: rgba(0,0,0,.35); color: var(--or-clair); white-space: nowrap; }
+.badge-cat { display: inline-block; margin-top: 8px; }
+.jauge { height: 10px; border-radius: 3px; background: rgba(0,0,0,.45); border: 1px solid #4a3b2c; overflow: hidden; }
+.jauge i { display: block; height: 100%; background: linear-gradient(90deg, var(--or), var(--or-clair)); }
+.lien-video { display: inline-block; margin-top: 10px; text-decoration: none; min-height: 0; padding: 8px 14px; font-size: 14px; }

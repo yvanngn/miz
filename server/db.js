@@ -1,0 +1,283 @@
+// Pour nous — accès à la base (PostgreSQL). Toutes les règles (qui voit quoi, quand) sont ici, côté serveur.
+import pg from 'pg';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { MOTS, pick, questionDuJour, couleurs, proche, quizDuJour, NB_QUIZ } from './contenu.js';
+
+export const COMPTES = [['Yvan', '🛡️'], ['Céline', '🌿']];
+const TITRES = { Yvan: 'Paladin · Elfe de la nuit', 'Céline': 'Druide guérisseuse · Elfe de la nuit' };
+// Limite de place pour les photos (Mo), réglable avec QUOTA_PHOTOS_MO dans /etc/miz/env
+export const QUOTA_MO = () => +(process.env.QUOTA_PHOTOS_MO || 1024);
+export class Refus extends Error {}
+export const hash = t => createHash('sha256').update(String(t)).digest('hex');
+const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const nouveauCode = () => 'BULLE-' + Array.from({ length: 4 }, () => ALPHA[randomInt(ALPHA.length)]).join('');
+export const normCode = s => { const t = String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^BULLE/, ''); return t ? 'BULLE-' + t : ''; };
+const txt = (s, n) => String(s ?? '').trim().slice(0, n);
+const okJour = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s)) ? String(s) : null;
+// Le « jour » de la bulle (minuit à Paris par défaut, réglable avec BULLE_TZ)
+export const jourDe = (t = Date.now(), tz = process.env.BULLE_TZ || 'Europe/Paris') =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(t);
+const veille = j => new Date(Date.parse(j + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
+
+export function createDb(url, { now = () => Date.now() } = {}) {
+  const pool = typeof url === 'object' ? url : new pg.Pool({ connectionString: url, max: 10 });
+  const q = (t, a) => pool.query(t, a);
+  const one = async (t, a) => (await q(t, a)).rows[0] || null;
+  const all = async (t, a) => (await q(t, a)).rows;
+  const today = () => jourDe(now());
+  const essaisPin = new Map();   // membre → heures des échecs : 5 essais par 10 minutes
+  const tropEssais = id => (essaisPin.get(id) || []).filter(t => now() - t < 600000).length >= 5;
+  const echec = id => essaisPin.set(id, [...(essaisPin.get(id) || []).filter(t => now() - t < 600000), now()]);
+  const checkPin = p => { if (!/^\d{4}$/.test(String(p || ''))) throw new Refus('Le code PIN fait 4 chiffres'); return String(p); };
+  async function appareil(membreId) { const t = randomBytes(24).toString('hex'); await q('insert into bulle_appareils (token_hash, membre_id) values ($1, $2)', [hash(t), membreId]); return t; }
+  const autre = (moi) => one('select * from bulle_membres where couple_id = $1 and id <> $2', [moi.couple_id, moi.id]);
+  const motDuJour = (coupleId, jour) => pick(MOTS, coupleId, jour, 'wordle');
+
+  return {
+    pool,
+    async migrate() {
+      await q(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+      // Les deux comptes par défaut : Yvan et Céline (le code secret se choisit à la première entrée)
+      if (!(await one('select 1 from bulle_couples limit 1'))) {
+        const c = await one("insert into bulle_couples (code) values ('BULLE-YC') returning id");
+        for (const [nom, emoji] of COMPTES) await q("insert into bulle_membres (couple_id, nom, emoji, pin_hash) values ($1, $2, $3, '')", [c.id, nom, emoji]);
+      }
+    },
+    async profils() {
+      return (await all("select nom, emoji, pin_hash <> '' as pin from bulle_membres where couple_id = (select id from bulle_couples order by created_at limit 1) order by created_at"))
+        .map(m => ({ ...m, titre: TITRES[m.nom] || '' }));
+    },
+    async entrer({ nom, pin }) {
+      pin = checkPin(pin);
+      const m = await one('select m.* from bulle_membres m where m.couple_id = (select id from bulle_couples order by created_at limit 1) and m.nom = $1', [txt(nom, 20)]);
+      if (!m) throw new Refus('Compte inconnu');
+      if (tropEssais(m.id)) throw new Refus('Trop d’essais, réessaie dans 10 minutes');
+      if (!m.pin_hash) await q('update bulle_membres set pin_hash = $2 where id = $1', [m.id, hash(m.couple_id + pin)]);
+      else if (m.pin_hash !== hash(m.couple_id + pin)) { echec(m.id); throw new Refus('Code secret incorrect'); }
+      return { token: await appareil(m.id) };
+    },
+
+    // ---------- Entrée dans la bulle ----------
+    async creer({ nom, pin, emoji }) {
+      nom = txt(nom, 20); pin = checkPin(pin); if (!nom) throw new Refus('Ton prénom ?');
+      let c; for (let i = 0; i < 8 && !c; i++) c = await one('insert into bulle_couples (code) values ($1) on conflict (code) do nothing returning *', [nouveauCode()]);
+      const m = await one('insert into bulle_membres (couple_id, nom, emoji, pin_hash) values ($1, $2, $3, $4) returning id', [c.id, nom, txt(emoji, 8) || '🙂', hash(c.id + pin)]);
+      return { token: await appareil(m.id), code: c.code };
+    },
+    async rejoindre({ code, nom, pin, emoji }) {
+      const c = await one('select * from bulle_couples where code = $1', [normCode(code)]);
+      if (!c) throw new Refus('Code inconnu');
+      nom = txt(nom, 20); pin = checkPin(pin); if (!nom) throw new Refus('Ton prénom ?');
+      const membres = await all('select * from bulle_membres where couple_id = $1', [c.id]);
+      const deja = membres.find(m => m.nom.toLowerCase() === nom.toLowerCase());
+      if (deja) {   // même personne sur un nouvel appareil
+        if (tropEssais(deja.id)) throw new Refus('Trop d’essais, réessaie dans 10 minutes');
+        if (deja.pin_hash !== hash(c.id + pin)) { echec(deja.id); throw new Refus('Code PIN incorrect'); }
+        return { token: await appareil(deja.id), code: c.code };
+      }
+      if (membres.length >= 2) throw new Refus('Cette bulle a déjà ses deux membres');
+      const m = await one('insert into bulle_membres (couple_id, nom, emoji, pin_hash) values ($1, $2, $3, $4) returning id', [c.id, nom, txt(emoji, 8) || '🙂', hash(c.id + pin)]);
+      return { token: await appareil(m.id), code: c.code };
+    },
+    async qui(token) {
+      if (!token) return null;
+      return one('select m.* from bulle_appareils a join bulle_membres m on m.id = a.membre_id where a.token_hash = $1', [hash(token)]);
+    },
+
+    // ---------- Accueil : tout ce qu'il faut pour l'écran « Aujourd'hui » ----------
+    async accueil(moi) {
+      const j = today(), c = await one('select id, code, nom, depuis::text, retrouvailles from bulle_couples where id = $1', [moi.couple_id]), lui = await autre(moi);
+      const ids = lui ? [moi.id, lui.id] : [moi.id];
+      const reps = await all('select membre_id, texte from bulle_reponses where jour = $1 and membre_id = any($2)', [j, ids]);
+      const mienne = reps.find(r => r.membre_id === moi.id), sienne = lui && reps.find(r => r.membre_id === lui.id);
+      const hum = await all('select membre_id, emoji, mot from bulle_humeurs where jour = $1 and membre_id = any($2)', [j, ids]);
+      const mots = await all(`select id, auteur_id = $2 as de_moi, texte, ouvrir_le::text, lu, created_at from bulle_mots
+        where couple_id = $1 order by created_at desc limit 30`, [c.id, moi.id]);
+      // Série : jours consécutifs où les DEUX ont répondu à la question (aujourd'hui compte s'il est complet)
+      let serie = 0;
+      if (lui) {
+        const jours = new Set((await all(`select jour::text from bulle_reponses where membre_id = any($1) group by jour having count(*) = 2 order by jour desc limit 400`, [ids])).map(r => r.jour));
+        let d = jours.has(j) ? j : veille(j);
+        while (jours.has(d)) { serie++; d = veille(d); }
+      }
+      const hasard = await one('select id, jour::text, titre, photo from bulle_souvenirs where couple_id = $1 order by random() limit 1', [c.id]);
+      return {
+        jour: j,
+        couple: { code: c.code, nom: c.nom, depuis: c.depuis, retrouvailles: c.retrouvailles },
+        moi: { id: moi.id, nom: moi.nom, emoji: moi.emoji },
+        lui: lui ? { id: lui.id, nom: lui.nom, emoji: lui.emoji } : null,
+        question: { texte: questionDuJour(j), mienne: mienne?.texte || null, sienne: mienne ? (sienne?.texte || null) : (sienne ? '🔒' : null) },
+        humeurs: { moi: hum.find(h => h.membre_id === moi.id) || null, lui: lui && hum.find(h => h.membre_id === lui.id) || null },
+        mots: mots.map(m => (!m.de_moi && m.ouvrir_le && m.ouvrir_le > j)
+          ? { id: m.id, de_moi: false, scelle: true, ouvrir_le: m.ouvrir_le } : m),
+        serie,
+        hasard,
+        jeux: await this.jeuxEnAttente(moi),
+      };
+    },
+    async repondre(moi, { texte }) {
+      texte = txt(texte, 1000); if (!texte) throw new Refus('Écris quelque chose 🙂');
+      await q('insert into bulle_reponses (membre_id, jour, texte) values ($1, $2, $3) on conflict (membre_id, jour) do update set texte = excluded.texte', [moi.id, today(), texte]);
+      return true;
+    },
+    async historique(moi) {   // les questions passées, avec les deux réponses
+      const lui = await autre(moi);
+      const rows = await all(`select jour::text, membre_id, texte from bulle_reponses where membre_id = any($1) and jour < $2 order by jour desc limit 200`, [[moi.id, lui?.id].filter(Boolean), today()]);
+      const parJour = new Map();
+      for (const r of rows) { const e = parJour.get(r.jour) || parJour.set(r.jour, { jour: r.jour, question: questionDuJour(r.jour) }).get(r.jour); e[r.membre_id === moi.id ? 'moi' : 'lui'] = r.texte; }
+      return [...parJour.values()];
+    },
+    async humeur(moi, { emoji, mot }) {
+      emoji = txt(emoji, 8); if (!emoji) throw new Refus('Choisis une humeur');
+      await q('insert into bulle_humeurs (membre_id, jour, emoji, mot) values ($1, $2, $3, $4) on conflict (membre_id, jour) do update set emoji = excluded.emoji, mot = excluded.mot', [moi.id, today(), emoji, txt(mot, 30)]);
+      return true;
+    },
+    async humeursMois(moi, { mois }) {   // calendrier des humeurs ('2026-12')
+      mois = /^\d{4}-\d{2}$/.test(String(mois)) ? mois : today().slice(0, 7);
+      const lui = await autre(moi);
+      const rows = await all(`select jour::text, membre_id, emoji, mot from bulle_humeurs where membre_id = any($1) and to_char(jour, 'YYYY-MM') = $2`, [[moi.id, lui?.id].filter(Boolean), mois]);
+      return rows.map(r => ({ jour: r.jour, qui: r.membre_id === moi.id ? 'moi' : 'lui', emoji: r.emoji, mot: r.mot }));
+    },
+    async mot(moi, { texte, ouvrir_le }) {
+      texte = txt(texte, 1000); if (!texte) throw new Refus('Le mot est vide');
+      await q('insert into bulle_mots (couple_id, auteur_id, texte, ouvrir_le) values ($1, $2, $3, $4)', [moi.couple_id, moi.id, texte, okJour(ouvrir_le)]);
+      return true;
+    },
+    async reglages(moi, { nom, depuis, retrouvailles, emoji }) {
+      if (nom !== undefined) await q('update bulle_couples set nom = $2 where id = $1', [moi.couple_id, txt(nom, 30) || 'Pour nous']);
+      if (depuis !== undefined) await q('update bulle_couples set depuis = $2 where id = $1', [moi.couple_id, okJour(depuis)]);
+      if (retrouvailles !== undefined) await q('update bulle_couples set retrouvailles = $2 where id = $1', [moi.couple_id, retrouvailles && !isNaN(Date.parse(retrouvailles)) ? new Date(retrouvailles) : null]);
+      if (emoji !== undefined) await q('update bulle_membres set emoji = $2 where id = $1', [moi.id, txt(emoji, 8) || '🙂']);
+      return true;
+    },
+
+    // ---------- Wordle du jour ----------
+    async wordle(moi) {
+      const j = today(), mot = motDuJour(moi.couple_id, j), lui = await autre(moi);
+      const r = await one('select essais, fini, gagne from bulle_wordle where membre_id = $1 and jour = $2', [moi.id, j]) || { essais: [], fini: false, gagne: false };
+      const s = lui && await one('select essais, fini, gagne from bulle_wordle where membre_id = $1 and jour = $2', [lui.id, j]);
+      return {
+        jour: j, essais: r.essais.map(e => ({ mot: e, c: couleurs(e, mot) })), fini: r.fini, gagne: r.gagne,
+        mot: r.fini ? mot : null,
+        // la grille de l'autre : seulement les couleurs, et seulement une fois sa propre partie finie
+        lui: s ? { fini: s.fini, gagne: s.gagne, nb: s.essais.length, grille: r.fini ? s.essais.map(e => couleurs(e, mot)) : null } : null,
+      };
+    },
+    async wordleEssai(moi, { mot: essai }) {
+      essai = String(essai || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
+      if (!/^[A-Z]{5}$/.test(essai)) throw new Refus('5 lettres, sans chiffres');
+      const j = today(), mot = motDuJour(moi.couple_id, j);
+      const r = await one('select essais, fini from bulle_wordle where membre_id = $1 and jour = $2', [moi.id, j]) || { essais: [], fini: false };
+      if (r.fini) throw new Refus('Partie terminée, reviens demain !');
+      const essais = [...r.essais, essai], gagne = essai === mot, fini = gagne || essais.length >= 6;
+      await q(`insert into bulle_wordle (membre_id, jour, essais, fini, gagne) values ($1, $2, $3, $4, $5)
+        on conflict (membre_id, jour) do update set essais = $3, fini = $4, gagne = $5`, [moi.id, j, essais, fini, gagne]);
+      return this.wordle(moi);
+    },
+
+    // ---------- Quiz de culture générale du jour ----------
+    async culture(moi) {
+      const j = today(), qs = quizDuJour(j), lui = await autre(moi);
+      const rep = async id => ((await one('select reponses from bulle_culture where membre_id = $1 and jour = $2', [id, j]))?.reponses) || Array(NB_QUIZ).fill(-1);
+      const mes = await rep(moi.id), siennes = lui ? await rep(lui.id) : null, fini = mes.every(r => r >= 0);
+      const score = r => r.filter((x, i) => x === qs[i].bonne).length;
+      return { jour: j, fini, score: score(mes),
+        questions: qs.map((q, i) => ({ question: q.question, categorie: q.categorie, choix: q.choix, rep: mes[i] >= 0 ? mes[i] : null, bonne: mes[i] >= 0 ? q.bonne : null,
+          lui: fini && siennes && siennes[i] >= 0 ? siennes[i] : null })),
+        lui: lui ? { fini: siennes.every(r => r >= 0), nb: siennes.filter(r => r >= 0).length, score: fini ? score(siennes) : null } : null };
+    },
+    async cultureRepondre(moi, { i, choix }) {
+      const j = today(), qs = quizDuJour(j); i = +i; choix = +choix;
+      if (!(i >= 0 && i < qs.length) || !(choix >= 0 && choix < 4)) throw new Refus('Réponse invalide');
+      await q('insert into bulle_culture (membre_id, jour, reponses) values ($1, $2, $3) on conflict do nothing', [moi.id, j, Array(NB_QUIZ).fill(-1)]);
+      const r = await one(`update bulle_culture set reponses[$3] = $4 where membre_id = $1 and jour = $2 and reponses[$3] = -1 returning reponses`, [moi.id, j, i + 1, choix]);
+      if (!r) throw new Refus('Déjà répondu');
+      if (choix === qs[i].bonne) await q('update bulle_culture set justes = justes + 1 where membre_id = $1 and jour = $2', [moi.id, j]);
+      return { correct: choix === qs[i].bonne, bonne: qs[i].bonne };
+    },
+
+    // ---------- Blind test ----------
+    async blindCreer(moi, { deezer_id, titre, artiste, pochette, indice }) {
+      deezer_id = Math.floor(+deezer_id); if (!(deezer_id > 0)) throw new Refus('Choisis un morceau');
+      titre = txt(titre, 150); artiste = txt(artiste, 150); if (!titre || !artiste) throw new Refus('Morceau incomplet');
+      const p = /^https:\/\/[a-z0-9.-]*dzcdn\.net\//.test(String(pochette)) ? String(pochette).slice(0, 300) : '';
+      await q('insert into bulle_blind (couple_id, auteur_id, deezer_id, titre, artiste, pochette, indice) values ($1, $2, $3, $4, $5, $6, $7)', [moi.couple_id, moi.id, deezer_id, titre, artiste, p, txt(indice, 120)]);
+      return true;
+    },
+    async blindListe(moi) {
+      const rows = await all(`select b.*, r.essais, r.trouve, r.fini, r2.essais as essais_lui, r2.trouve as trouve_lui, r2.fini as fini_lui
+        from bulle_blind b left join bulle_blind_rep r on r.blind_id = b.id and r.membre_id = $2
+        left join bulle_blind_rep r2 on r2.blind_id = b.id and r2.membre_id <> $2
+        where b.couple_id = $1 order by b.created_at desc limit 200`, [moi.couple_id, moi.id]);
+      return rows.map(b => {
+        const mien = b.auteur_id === moi.id, fini = mien || !!b.fini;
+        return { id: b.id, de_moi: mien, deezer_id: b.deezer_id, indice: b.indice, created_at: b.created_at,
+          titre: fini ? b.titre : null, artiste: fini ? b.artiste : null, pochette: fini ? b.pochette : null,
+          essais: mien ? (b.essais_lui || []) : (b.essais || []), trouve: mien ? b.trouve_lui : b.trouve, fini: mien ? b.fini_lui : b.fini };
+      });
+    },
+    async blindDeviner(moi, { id, essai }) {
+      const b = await one('select * from bulle_blind where id = $1 and couple_id = $2', [id, moi.couple_id]);
+      if (!b) throw new Refus('Morceau introuvable');
+      if (b.auteur_id === moi.id) throw new Refus('C’est toi qui l’as choisi 😄');
+      essai = txt(essai, 150); if (!essai) throw new Refus('Tape un titre');
+      const r = await one('select * from bulle_blind_rep where blind_id = $1 and membre_id = $2', [b.id, moi.id]) || { essais: [], fini: false };
+      if (r.fini) throw new Refus('Déjà terminé');
+      const trouve = proche(essai, b.titre), essais = [...r.essais, essai], fini = trouve || essais.length >= 3;
+      await q(`insert into bulle_blind_rep (blind_id, membre_id, essais, trouve, fini) values ($1, $2, $3, $4, $5)
+        on conflict (blind_id, membre_id) do update set essais = $3, trouve = $4, fini = $5`, [b.id, moi.id, essais, trouve, fini]);
+      return { trouve, fini, restants: 3 - essais.length, titre: fini ? b.titre : null, artiste: fini ? b.artiste : null, pochette: fini ? b.pochette : null };
+    },
+    async deezerId(moi, { id }) {   // seul le morceau d'un blind test de la bulle peut être écouté
+      const b = await one('select deezer_id from bulle_blind where id = $1 and couple_id = $2', [id, moi.couple_id]);
+      if (!b) throw new Refus('Morceau introuvable');
+      return b.deezer_id;
+    },
+
+    // ---------- Souvenirs ----------
+    async souvenirCreer(moi, { jour, titre, texte, lieu, photo, taille = 0, lien }) {
+      titre = txt(titre, 80); if (!titre) throw new Refus('Donne un titre au souvenir');
+      lien = txt(lien, 500);
+      if (lien && !/^https:\/\/[^\s<>"']+$/.test(lien)) throw new Refus('Le lien de la vidéo doit commencer par https://');
+      const r = await one('insert into bulle_souvenirs (couple_id, auteur_id, jour, titre, texte, lieu, photo, taille, lien) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id', [moi.couple_id, moi.id, okJour(jour) || today(), titre, txt(texte, 2000), txt(lieu, 80), photo || null, taille | 0, lien]);
+      return r.id;
+    },
+    async souvenirs(moi) {
+      return all(`select s.id, s.jour::text, s.titre, s.texte, s.lieu, s.photo, s.lien, s.auteur_id = $2 as de_moi from bulle_souvenirs s
+        where s.couple_id = $1 order by s.jour desc, s.created_at desc limit 500`, [moi.couple_id, moi.id]);
+    },
+    async souvenirSupprimer(moi, { id }) {
+      const r = await one('delete from bulle_souvenirs where id = $1 and couple_id = $2 and auteur_id = $3 returning photo', [id, moi.couple_id, moi.id]);
+      if (!r) throw new Refus('Seul l’auteur peut supprimer ce souvenir');
+      return r.photo;
+    },
+    async stockage(moi) {   // place prise par les photos de la bulle, en octets
+      const r = await one('select coalesce(sum(taille), 0)::bigint as n, count(photo)::int as photos from bulle_souvenirs where couple_id = $1', [moi.couple_id]);
+      return { utilise: +r.n, photos: r.photos, quota: QUOTA_MO() * 1048576 };
+    },
+    async photoAutorisee(moi, nom) { return !!(await one('select 1 from bulle_souvenirs where couple_id = $1 and photo = $2', [moi.couple_id, nom])); },
+
+    // ---------- Scores & jeux à faire ----------
+    async jeuxEnAttente(moi) {
+      const r = await one(`select
+        $4 - coalesce((select count(*) from bulle_culture c, unnest(c.reponses) x where c.membre_id = $2 and c.jour = $3 and x >= 0), 0)::int as quiz,
+        (select count(*) from bulle_blind b where b.couple_id = $1 and b.auteur_id <> $2 and not exists (select 1 from bulle_blind_rep r where r.blind_id = b.id and r.membre_id = $2 and r.fini))::int as blind,
+        (select coalesce(bool_or(fini), false) from bulle_wordle where membre_id = $2 and jour = $3) as wordle_fini`, [moi.couple_id, moi.id, today(), NB_QUIZ]);
+      return r;
+    },
+    async scores(moi) {
+      const lui = await autre(moi), ids = [moi.id, lui?.id].filter(Boolean);
+      const s = await all(`select m.id,
+        (select count(*) from bulle_culture c, unnest(c.reponses) with ordinality x(r, i) where c.membre_id = m.id and x.r >= 0)::int as quiz_nb,
+        (select coalesce(sum(justes), 0) from bulle_culture c where c.membre_id = m.id)::int as quiz_ok,
+        (select count(*) from bulle_blind_rep r where r.membre_id = m.id and r.trouve)::int as blind_ok,
+        (select count(*) from bulle_blind_rep r where r.membre_id = m.id and r.fini)::int as blind_nb,
+        (select count(*) from bulle_wordle w where w.membre_id = m.id and w.gagne)::int as wordle_ok,
+        (select count(*) from bulle_wordle w where w.membre_id = m.id and w.fini)::int as wordle_nb,
+        (select round(avg(cardinality(essais)), 1) from bulle_wordle w where w.membre_id = m.id and w.gagne)::float as wordle_moy
+        from bulle_membres m where m.id = any($1)`, [ids]);
+      return { moi: s.find(x => x.id === moi.id), lui: lui ? s.find(x => x.id === lui.id) : null };
+    },
+  };
+}

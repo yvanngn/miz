@@ -1,0 +1,130 @@
+-- Pour nous — tables (créées ou complétées à chaque démarrage du serveur, sans rien effacer)
+create extension if not exists pgcrypto;
+
+create table if not exists bulle_couples (
+  id uuid primary key default gen_random_uuid(),
+  code text unique not null,
+  nom text not null default 'Pour nous',
+  depuis date,                 -- date du début de l'histoire
+  retrouvailles timestamptz,   -- prochaine fois où l'on se voit (compte à rebours)
+  created_at timestamptz not null default now()
+);
+
+create table if not exists bulle_membres (
+  id uuid primary key default gen_random_uuid(),
+  couple_id uuid not null references bulle_couples(id) on delete cascade,
+  nom text not null,
+  emoji text not null default '🙂',
+  pin_hash text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists bulle_membres_couple on bulle_membres(couple_id);
+
+create table if not exists bulle_appareils (
+  token_hash text primary key,
+  membre_id uuid not null references bulle_membres(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+-- Question du jour : la réponse de l'autre n'est visible qu'après avoir répondu soi-même
+create table if not exists bulle_reponses (
+  membre_id uuid not null references bulle_membres(id) on delete cascade,
+  jour date not null,
+  texte text not null,
+  created_at timestamptz not null default now(),
+  primary key (membre_id, jour)
+);
+
+create table if not exists bulle_humeurs (
+  membre_id uuid not null references bulle_membres(id) on delete cascade,
+  jour date not null,
+  emoji text not null,
+  mot text not null default '',
+  primary key (membre_id, jour)
+);
+
+-- Petits mots, éventuellement scellés jusqu'à une date
+create table if not exists bulle_mots (
+  id uuid primary key default gen_random_uuid(),
+  couple_id uuid not null references bulle_couples(id) on delete cascade,
+  auteur_id uuid not null references bulle_membres(id) on delete cascade,
+  texte text not null,
+  ouvrir_le date,
+  lu boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists bulle_souvenirs (
+  id uuid primary key default gen_random_uuid(),
+  couple_id uuid not null references bulle_couples(id) on delete cascade,
+  auteur_id uuid not null references bulle_membres(id) on delete cascade,
+  jour date not null,
+  titre text not null,
+  texte text not null default '',
+  lieu text not null default '',
+  photo text,                    -- nom du fichier dans PHOTOS_DIR
+  created_at timestamptz not null default now()
+);
+create index if not exists bulle_souvenirs_couple on bulle_souvenirs(couple_id, jour desc);
+
+-- Wordle du jour : le mot est le même pour les deux, choisi par le serveur (jamais envoyé avant la fin)
+create table if not exists bulle_wordle (
+  membre_id uuid not null references bulle_membres(id) on delete cascade,
+  jour date not null,
+  essais text[] not null default '{}',
+  fini boolean not null default false,
+  gagne boolean not null default false,
+  primary key (membre_id, jour)
+);
+
+-- « Qui me connaît le mieux ? »
+create table if not exists bulle_quiz (
+  id uuid primary key default gen_random_uuid(),
+  couple_id uuid not null references bulle_couples(id) on delete cascade,
+  auteur_id uuid not null references bulle_membres(id) on delete cascade,
+  question text not null,
+  choix text[] not null,
+  bonne int not null,
+  created_at timestamptz not null default now()
+);
+create table if not exists bulle_quiz_rep (
+  quiz_id uuid not null references bulle_quiz(id) on delete cascade,
+  membre_id uuid not null references bulle_membres(id) on delete cascade,
+  choix int not null,
+  correct boolean not null,
+  primary key (quiz_id, membre_id)
+);
+
+-- Blind test : un morceau (Deezer) choisi par l'un, deviné par l'autre
+create table if not exists bulle_blind (
+  id uuid primary key default gen_random_uuid(),
+  couple_id uuid not null references bulle_couples(id) on delete cascade,
+  auteur_id uuid not null references bulle_membres(id) on delete cascade,
+  deezer_id bigint not null,
+  titre text not null,
+  artiste text not null,
+  pochette text not null default '',
+  indice text not null default '',
+  created_at timestamptz not null default now()
+);
+create table if not exists bulle_blind_rep (
+  blind_id uuid not null references bulle_blind(id) on delete cascade,
+  membre_id uuid not null references bulle_membres(id) on delete cascade,
+  essais text[] not null default '{}',
+  trouve boolean not null default false,
+  fini boolean not null default false,
+  primary key (blind_id, membre_id)
+);
+
+-- Quiz de culture générale du jour (2 questions par jour, les mêmes pour les deux) : réponses dans l'ordre, -1 = pas encore répondu
+create table if not exists bulle_culture (
+  membre_id uuid not null references bulle_membres(id) on delete cascade,
+  jour date not null,
+  reponses int[] not null default '{-1,-1,-1,-1,-1}',
+  primary key (membre_id, jour)
+);
+-- Nombre de bonnes réponses du jour, gardé tel quel (la banque de questions peut grandir sans fausser les scores passés)
+alter table bulle_culture add column if not exists justes int not null default 0;
+-- Souvenirs : poids de la photo (pour la limite de stockage) et lien vers une vidéo hébergée ailleurs
+alter table bulle_souvenirs add column if not exists taille int not null default 0;
+alter table bulle_souvenirs add column if not exists lien text not null default '';

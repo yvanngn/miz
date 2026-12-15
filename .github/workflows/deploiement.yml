@@ -1,0 +1,70 @@
+# Pour nous (dépôt miz) : à chaque push sur main, tests du serveur avec une vraie base PostgreSQL,
+# puis copie sur le VPS (https://zedtk.com/miz/) et redémarrage du service « miz ». Rien n'est déployé si un test échoue.
+# Secrets du dépôt (Settings → Secrets and variables → Actions) : VPS_HOST et VPS_SSH_KEY, les mêmes que Farmwest.
+name: Déploiement VPS
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: deploiement, cancel-in-progress: false }
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: test, POSTGRES_DB: bulle_test }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Banque de questions à jour
+        run: node tools/questions.mjs && git diff --exit-code server/questions.gen.js || { echo "::error::Lance node tools/questions.mjs et pousse questions.gen.js"; exit 1; }
+      - name: Tests du serveur
+        working-directory: server
+        env: { DATABASE_URL: 'postgres://postgres:test@localhost:5432/bulle_test' }
+        run: npm install --no-audit --no-fund && npm test
+      - name: Syntaxe du site et du script d'installation
+        run: node --check src/app.js && node --check src/api.js && bash -n deploy/setup-miz.sh
+  deploy:
+    name: Déploiement
+    needs: [tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clé SSH
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          [ -n "$HOST" ] && [ -n "$KEY" ] || { echo "::error::Ajoute les secrets VPS_HOST et VPS_SSH_KEY au dépôt miz (les mêmes que Farmwest)"; exit 1; }
+          install -m 600 /dev/null ~/deploy_key && printf '%s\n' "$KEY" | tr -d '\r' > ~/deploy_key
+          ssh-keygen -y -f ~/deploy_key > /dev/null || { echo "::error::VPS_SSH_KEY n'est pas une clé privée valide"; exit 1; }
+          mkdir -p ~/.ssh && ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          echo "SSH=ssh -i $HOME/deploy_key -o BatchMode=yes deploy@$HOST" >> "$GITHUB_ENV"
+          echo "DEST=deploy@$HOST" >> "$GITHUB_ENV"
+      - name: Installation faite sur le VPS ?
+        run: |
+          $SSH test -d /srv/miz-server -a -f /etc/miz/env || {
+            echo "::error::Installation unique pas encore faite. Depuis ton ordinateur : ssh ubuntu@IP_DU_VPS \"curl -fsSL https://raw.githubusercontent.com/yvanngn/miz/main/deploy/setup-miz.sh | sudo bash\" puis relance ce déploiement (Actions → Re-run)."
+            exit 1; }
+      - name: Copie du site et du serveur
+        run: |
+          rsync -az --delete -e "ssh -i ~/deploy_key -o BatchMode=yes" index.html css src "$DEST":/var/www/zedtk/miz/
+          rsync -az --delete --exclude node_modules --exclude test -e "ssh -i ~/deploy_key -o BatchMode=yes" server/ "$DEST":/srv/miz-server/
+      - name: Redémarrage et vérification
+        run: |
+          $SSH "cd /srv/miz-server && npm install --omit=dev --no-audit --no-fund --loglevel=error && sudo /usr/bin/systemctl restart miz"
+          sleep 3
+          $SSH "systemctl is-active miz" || { $SSH "sudo /usr/bin/systemctl status miz --no-pager -n 30" || true; echo "::error::Le service miz ne démarre pas"; exit 1; }
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST https://zedtk.com/miz/api/profils)
+          [ "$code" = 200 ] || { echo "::error::https://zedtk.com/miz/api/profils répond $code (nginx ?)"; exit 1; }
+          echo "✅ En ligne : https://zedtk.com/miz/"

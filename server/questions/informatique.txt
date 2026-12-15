@@ -1,0 +1,24 @@
+Que signifie LAN en informatique ?|Réseau local|Réseau longue distance|Réseau sans fil|Réseau d’antennes
+Combien d’espace de stockage Gmail offrait-il à son lancement ?|1 Go|512 Mo|5 Go|Illimité
+Qui a créé le langage de programmation C ?|Dennis Ritchie|Tim Berners-Lee|Bill Gates|Alan Turing
+Quel langage de programmation porte le nom d’une île indonésienne ?|Java|Python|Ruby|Bali
+Quel système mobile dominait le marché en 2012 ?|Android|iOS|BlackBerry|Symbian
+Combien de valeurs différentes un octet peut-il représenter ?|256|8|128|1024
+Quel est le nom de code d’Android 7.0 ?|Nougat|Ice Cream Sandwich|Jelly Bean|Marshmallow
+Le HTML est quel type de langage ?|Un langage de balisage|Un langage de macros|Un langage de programmation|Un langage de requêtes
+Qui a fondé Apple le 1er avril 1976 avec Steve Jobs et Steve Wozniak ?|Ronald Wayne|Bill Gates|Paul Allen|Steve Ballmer
+Combien de caractères comptait un tweet à l’origine ?|140|120|160|100
+Que signifie « MP » dans MP3 ?|Moving Picture (MPEG)|Music Player|Multi-Pass|Micro Point
+Comment appelle-t-on le système de numération en base 16 ?|L’hexadécimal|Le binaire|Le duodécimal|L’octal
+Quel langage fait tourner Node.js ?|JavaScript|Java|PHP|Python
+Quel langage Swift d’Apple devait-il remplacer ?|Objective-C|C#|Ruby|C++
+Que signifie SSD ?|Solid State Drive|Super Speed Disk|System Storage Device|Serial Storage Drive
+Que signifient les lettres CMJN en imprimerie ?|Cyan, magenta, jaune, noir|Crème, marron, jaune, noir|Cyan, mauve, jaune, nacre|Carmin, magenta, jade, noir
+Que signifie USB ?|Universal Serial Bus|Unified System Board|Ultra Speed Bus|Universal Signal Box
+Combien de bits compte un octet ?|8|6|12|16
+Que fait la touche « Impr. écran » ?|Elle copie une image de l’écran|Elle imprime la page|Elle éteint l’écran|Elle ferme les fenêtres
+Que signifie CPU ?|Unité centrale de traitement|Unité personnelle de calcul|Processeur graphique|Unité de mémoire
+Combien de bits compte une adresse IPv6 ?|128|32|64|256
+Qu’est-ce que le « binaire » ?|Un système qui n’utilise que 0 et 1|Un langage de programmation récent|Un type d’écran|Une unité de mémoire
+Quel format d’image vectoriel est préféré pour les logos sur Wikipédia ?|Le SVG|Le PNG|Le JPEG|Le GIF
+Quelle entreprise a créé Windows ?|Microsoft|Apple|IBM|Intel

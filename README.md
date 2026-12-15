@@ -1,0 +1,55 @@
+# Pour nous ⚜ (dépôt miz)
+
+Un site privé pour deux, pour une relation à distance : un rituel quotidien, des jeux et vos souvenirs, au même endroit.
+En ligne sur **https://zedtk.com/miz/**, sur le VPS de zedtk.com (même PostgreSQL, Nginx et utilisateur `deploy` que Farmwest).
+
+## Ce qu'il y a dedans
+
+- **Entrée** : deux comptes, **Yvan** (paladin elfe de la nuit) et **Céline** (druide guérisseuse elfe de la nuit) ; chacun choisit son code secret à 4 chiffres à sa première entrée.
+- **Aujourd’hui** : question du jour (la réponse de l’autre reste cachée tant qu’on n’a pas répondu), série de jours, météo du cœur, petits mots (scellés jusqu’à une date si on veut), compte à rebours des retrouvailles, un souvenir au hasard.
+- **Jeux** : le mot du jour (Wordle commun), le quiz du jour (2 questions parmi plus de 1 000, culture générale et geek), le blind test (extraits Deezer de 30 s, 3 essais), tableau des scores.
+- **Souvenirs** : frise par année, avec photo (réduite à 1280 px en WebP sur le téléphone, ≈ 120 Ko), lieu, texte et lien vers une vidéo hébergée ailleurs (Google Photos, YouTube non répertoriée…).
+- **Nous** : calendrier des humeurs, réglages, historique des questions, place prise par les photos (limite de 1 Go).
+
+## Déploiement
+
+**Automatique** : chaque `git push` sur `main` lance les tests (avec une vraie base PostgreSQL), puis copie le site dans `/var/www/zedtk/miz/` et le serveur dans `/srv/miz-server/`, redémarre le service `miz` et vérifie que https://zedtk.com/miz/ répond. Si un test échoue, rien n'est déployé.
+
+**Une seule fois avant le premier déploiement** :
+
+1. Dans le dépôt GitHub : Settings → Secrets and variables → Actions → ajouter `VPS_HOST` et `VPS_SSH_KEY` (les mêmes que Farmwest).
+2. Sur le VPS (en une ligne, depuis ton ordinateur) :
+
+       ssh ubuntu@IP_DU_VPS "curl -fsSL https://raw.githubusercontent.com/yvanngn/miz/main/deploy/setup-miz.sh | sudo bash"
+
+   Il crée la base `miz`, le service, la règle Nginx (`/etc/nginx/snippets/miz.conf`, ajoutée au bloc de zedtk.com) et la sauvegarde de chaque nuit. On peut le relancer sans risque.
+3. GitHub → Actions → Déploiement VPS → Re-run (ou un nouveau push).
+
+| | Sur le VPS |
+| --- | --- |
+| Site | `/var/www/zedtk/miz/` |
+| Serveur | `/srv/miz-server/`, service `miz`, port 3300 en local · messages : `sudo journalctl -u miz -f` |
+| Base | `miz` (identifiants dans `/etc/miz/env`), tables `bulle_*` |
+| Photos | `/var/lib/miz/photos` · limite : `QUOTA_PHOTOS_MO` dans `/etc/miz/env` |
+| Sauvegardes | `/var/backups/miz` (base + photos, chaque nuit, 7 jours) |
+| Fuseau du « jour » | `BULLE_TZ` dans `/etc/miz/env` (Europe/Paris) |
+
+## Organisation
+
+```
+index.html, css/app.css, src/app.js, src/api.js   le site (JS natif, sans build)
+server/server.js        HTTP : POST /api/<fonction>, photos, recherche et extraits Deezer
+server/db.js            toutes les règles (qui voit quoi, quand)
+server/contenu.js       questions du jour, mots du Wordle, quiz du jour, couleurs, comparaison souple
+server/questions/       banque du quiz (un .txt par catégorie, CC BY-SA 4.0) → node tools/questions.mjs → questions.gen.js
+server/schema.sql       tables bulle_* (créées ou complétées au démarrage, rien n’est effacé)
+server/test/            tests avec une vraie base (DATABASE_URL)
+deploy/setup-miz.sh     installation unique sur le VPS
+```
+
+## Tester en local
+
+    cd server && npm install
+    DATABASE_URL=postgres://… npm test
+
+Les questions du quiz sont traduites et adaptées d’[Open Trivia DB](https://opentdb.com) (CC BY-SA 4.0).
