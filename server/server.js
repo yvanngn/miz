@@ -35,6 +35,8 @@ export function createServer({ db, photos = PHOTOS, fetchFn = fetch, log = conso
     blind_liste: m => db.blindListe(m),
     blind_deviner: (m, a) => db.blindDeviner(m, a),
     scores: m => db.scores(m),
+    journal: (m, a) => db.journal(m, a),
+    bilan: m => db.bilan(m),
     souvenirs: m => db.souvenirs(m),
     stockage: m => db.stockage(m),
     souvenir_creer: async (m, a) => {

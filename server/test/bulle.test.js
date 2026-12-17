@@ -114,6 +114,21 @@ test('souvenirs : seul l’auteur supprime', async () => {
   assert.equal((await db.souvenirs(A)).length, 0);
 });
 
+test('journal et bilan : ce qu’on a fait, jour par jour, et les duels', async () => {
+  const j = await db.journal(A);
+  assert.ok(j.jours.length >= 1);
+  const auj = j.jours[0];
+  assert.ok(auj.question.moi !== undefined || auj.wordle.moi || auj.quiz.moi || auj.mots.moi || auj.blind.length);
+  const b = await db.bilan(A);
+  for (const k of ['serie', 'meilleureSerie', 'joursEnsemble', 'perso', 'duels', 'recents', 'souvenirs']) assert.ok(k in b, k);
+  assert.equal(b.recents.length, 14);
+  assert.ok(b.perso.moi.parties >= 1 && b.perso.lui.parties >= 1);   // les deux ont joué au mot du jour
+  const d = b.duels.wordle; assert.equal(d.moi + d.lui + d.egal >= 1, true);
+  assert.ok(b.meilleureSerie >= 1);
+  const jb = await db.journal(B);
+  assert.ok(jb.jours.some(x => x.blind.some(y => y.qui === 'moi' && y.titre)));   // B a fini un blind test
+});
+
 test('comptes par défaut : Yvan et Céline, code choisi à la première entrée', async () => {
   await db.pool.query('truncate bulle_couples cascade'); await db.migrate();
   assert.deepEqual((await db.profils()).map(p => [p.nom, p.pin]), [['Yvan', false], ['Céline', false]]);

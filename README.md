@@ -9,6 +9,7 @@ En ligne sur **https://zedtk.com/miz/**, sur le VPS de zedtk.com (même PostgreS
 - **Aujourd’hui** : question du jour (la réponse de l’autre reste cachée tant qu’on n’a pas répondu), série de jours, météo du cœur, petits mots (scellés jusqu’à une date si on veut), compte à rebours des retrouvailles, un souvenir au hasard.
 - **Jeux** : le mot du jour (Wordle commun), le quiz du jour (2 questions parmi plus de 1 000, culture générale et geek), le blind test (extraits Deezer de 30 s, 3 essais), tableau des scores.
 - **Souvenirs** : frise par année, avec photo (réduite à 1280 px en WebP sur le téléphone, ≈ 120 Ko), lieu, texte et lien vers une vidéo hébergée ailleurs (Google Photos, YouTube non répertoriée…).
+- **Journal** : l’aperçu (séries, duels au mot du jour et au quiz, les 14 derniers mots du jour, fiche de chacun) et l’historique jour par jour (questions, scores, blind tests, petits mots, souvenirs, humeurs), 30 jours à la fois.
 - **Nous** : calendrier des humeurs, réglages, historique des questions, place prise par les photos (limite de 1 Go).
 
 ## Déploiement

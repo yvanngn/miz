@@ -130,7 +130,7 @@ label { display: block; font-weight: 800; font-size: 14px; margin-bottom: 6px; }
 .cal .t { font-size: 11px; color: var(--doux); font-weight: 800; }
 
 /* Navigation */
-#tabs { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--carte); border-top: 1px solid var(--ligne);
+#tabs { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, 1fr); background: var(--carte); border-top: 1px solid var(--ligne);
   padding-bottom: env(safe-area-inset-bottom); z-index: 10; }
 #tabs[hidden] { display: none; }
 #tabs button { background: none; color: var(--doux); border-radius: 0; height: var(--nav); padding: 6px 0; font-size: 11px; display: flex; flex-direction: column; align-items: center; gap: 2px; position: relative; }
@@ -252,3 +252,22 @@ input[type=date], input[type=datetime-local] { color-scheme: dark; }
 .jauge { height: 10px; border-radius: 3px; background: rgba(0,0,0,.45); border: 1px solid #4a3b2c; overflow: hidden; }
 .jauge i { display: block; height: 100%; background: linear-gradient(90deg, var(--or), var(--or-clair)); }
 .lien-video { display: inline-block; margin-top: 10px; text-decoration: none; min-height: 0; padding: 8px 14px; font-size: 14px; }
+
+/* Journal */
+.or { color: var(--or-clair); font-size: 18px; }
+.duel { display: flex; height: 14px; border-radius: 3px; overflow: hidden; border: 1px solid #4a3b2c; margin: 8px 0 4px; background: rgba(0,0,0,.4); }
+.duel i { display: block; height: 100%; }
+.duel .d-moi { background: linear-gradient(90deg, #8e1f22, #c4433f); }
+.duel .d-egal { background: #4a4038; }
+.duel .d-lui { background: linear-gradient(90deg, #4d7d3a, #6aa04f); }
+.mini-histo { display: grid; grid-template-columns: auto repeat(14, minmax(0, 1fr)); gap: 3px; align-items: center; }
+.mini-histo > span { font-size: 12px; padding-right: 6px; white-space: nowrap; max-width: 70px; overflow: hidden; text-overflow: ellipsis; }
+.mini-histo i { aspect-ratio: 1; display: grid; place-items: center; border-radius: 3px; font: 700 12px 'Alegreya Sans', sans-serif; font-style: normal; background: rgba(0,0,0,.35); border: 1px solid #2c241d; color: #fff; }
+.mini-histo i.top { background: #4d7d3a; } .mini-histo i.ok { background: #8f6a20; } .mini-histo i.juste { background: #6b5434; } .mini-histo i.rate { background: #5c1a1c; }
+.mini-histo i.jour-lettre { background: none; border: 0; color: var(--doux); font-weight: 400; aspect-ratio: auto; }
+.jour-journal h3 { font-size: 15px; }
+.jour-journal h3::first-letter { text-transform: uppercase; }
+.jour-journal ul { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; font-size: 15px; }
+.jour-journal li { padding: 6px 10px; background: rgba(0,0,0,.3); border-radius: 3px; border-left: 2px solid #6b5434; }
+.duo-hum { font-size: 20px; letter-spacing: 2px; }
+#tabs button { font-size: 10px; }

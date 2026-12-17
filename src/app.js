@@ -44,7 +44,7 @@ function aller(tab, sous) {
   S.tab = tab; S.sous = sous || null;
   $$('#tabs button').forEach(b => b.classList.toggle('actif', b.dataset.tab === tab));
   window.scrollTo(0, 0);
-  ({ jour: vueJour, jeux: vueJeux, souvenirs: vueSouvenirs, nous: vueNous })[tab]();
+  ({ jour: vueJour, jeux: vueJeux, journal: vueJournal, souvenirs: vueSouvenirs, nous: vueNous })[tab]();
 }
 $$('#tabs button').forEach(b => b.onclick = () => aller(b.dataset.tab));
 const retour = (tab, txt = 'Retour') => `<button class="leger retour" data-retour="${tab}">← ${txt}</button>`;
@@ -353,6 +353,77 @@ async function vueSouvenirs(creation = false) {
     if (b.dataset.ok) return essai(async () => { await api('souvenir_supprimer', { id: b.dataset.suppr }); vueSouvenirs(); });
     b.dataset.ok = 1; b.textContent = 'Appuie encore pour confirmer';
   });
+}
+
+// ---------------------------------------------------------------- Journal : aperçu + historique jour par jour
+const essaisTxt = w => !w ? '–' : w.cache ? '🤫' : !w.fini ? 'en cours' : w.gagne ? `${w.nb}/6` : 'raté';
+const classeEssais = n => n == null ? '' : n <= 3 ? 'top' : n <= 5 ? 'ok' : n === 6 ? 'juste' : 'rate';
+function barreDuel(d, nomLui) {
+  const t = d.moi + d.lui + d.egal;
+  if (!t) return '<p class="doux">Pas encore de duel : il faut que vous ayez fini tous les deux le même jour.</p>';
+  const pc = x => (x / t * 100).toFixed(1) + '%';
+  return `<div class="duel"><i class="d-moi" style="width:${pc(d.moi)}"></i><i class="d-egal" style="width:${pc(d.egal)}"></i><i class="d-lui" style="width:${pc(d.lui)}"></i></div>
+    <div class="ligne entre doux"><span><b class="or">${d.moi}</b> pour toi</span>${d.egal ? `<span>${d.egal} égalité${d.egal > 1 ? 's' : ''}</span>` : ''}<span><b class="or">${d.lui}</b> pour ${nomLui}</span></div>`;
+}
+async function vueJournal(plus = false) {
+  const a = S.acc || await essai(chargerAccueil); if (!a) return;
+  if (!plus) {
+    const [b, j] = await Promise.all([essai(() => api('bilan')), essai(() => api('journal'))]);
+    if (!b || !j || S.tab !== 'journal') return;
+    S.journal = j.jours; S.suite = j.suite; S.bilan = b;
+  }
+  const b = S.bilan, lui = a.lui, nomLui = e(lui?.nom || 'ta moitié'), P = b.perso;
+  const moy = p => p.gagnees ? (p.essais / p.gagnees).toFixed(1).replace('.', ',') : '–';
+  const pct = (x, n) => n ? Math.round(x / n * 100) + ' %' : '–';
+  const ligne = (t, f) => `<span>${t}</span><b>${f(P.moi)}</b><b>${f(P.lui)}</b>`;
+  const cellule = n => `<i class="w ${classeEssais(n)}">${n == null ? '' : n === 7 ? '✗' : n}</i>`;
+  const jour = d => {
+    const l = [], q = d.question, w = d.wordle, z = d.quiz, h = d.humeurs;
+    if (q.moi || q.lui) l.push(`❓ Question du jour : ${q.moi ? '✅' : '⏳'} toi · ${q.lui ? '✅' : '⏳'} ${nomLui}`);
+    if (w.moi || w.lui) l.push(`🟩 Mot du jour : toi <b>${essaisTxt(w.moi)}</b> · ${nomLui} <b>${essaisTxt(w.lui)}</b>`);
+    if (z.moi || z.lui) l.push(`🧠 Quiz : toi <b>${z.moi ? z.moi.justes + '/' + z.moi.nb : '–'}</b> · ${nomLui} <b>${z.lui ? z.lui.justes + '/' + z.lui.nb : '–'}</b>`);
+    for (const x of d.blind) l.push(`🎧 ${x.qui === 'moi' ? 'Tu as' : nomLui + ' a'} ${x.trouve ? 'trouvé' : 'séché sur'} « ${e(x.titre)} » de ${e(x.artiste)}${x.trouve ? ` (${x.nb} essai${x.nb > 1 ? 's' : ''})` : ''}`);
+    if (d.mots.moi) l.push(`💌 Tu as laissé ${d.mots.moi > 1 ? d.mots.moi + ' petits mots' : 'un petit mot'}`);
+    if (d.mots.lui) l.push(`💌 ${nomLui} a laissé ${d.mots.lui > 1 ? d.mots.lui + ' petits mots' : 'un petit mot'}`);
+    for (const s of d.souvenirs) l.push(`📜 Souvenir : « ${e(s.titre)} »${s.photo ? ' 📷' : ''}`);
+    return `<article class="carte jour-journal"><div class="ligne entre"><h3>${e(dateFr(d.jour, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>
+      <span class="duo-hum">${h.moi ? e(h.moi) : ''}${h.lui ? e(h.lui) : ''}</span></div><ul>${l.map(x => `<li>${x}</li>`).join('')}</ul></article>`;
+  };
+  app.innerHTML = `<div class="pile apparait"><h1>Journal</h1>
+    <section class="carte rose"><div class="etiquette">Aperçu</div>
+      <div class="compte" style="grid-template-columns:repeat(3,1fr)"><div><b>${b.serie}</b><span>jours de suite 🔥</span></div>
+      <div><b>${b.meilleureSerie}</b><span>meilleure série</span></div><div><b>${b.joursEnsemble}</b><span>questions à deux</span></div></div>
+      <p class="doux" style="text-align:center;margin-top:8px">${b.ensemble != null ? `${b.ensemble} jours ensemble · ` : ''}${b.souvenirs.n} souvenir${b.souvenirs.n > 1 ? 's' : ''} · ${P.moi.mots + P.lui.mots} petit${P.moi.mots + P.lui.mots > 1 ? 's' : ''} mot${P.moi.mots + P.lui.mots > 1 ? 's' : ''}</p></section>
+
+    <section class="carte pile"><div class="etiquette">Duels</div>
+      <div><h3>🟩 Mot du jour</h3>${barreDuel(b.duels.wordle, nomLui)}<p class="doux">Ce mois-ci : toi ${b.duels.wordleMois.moi} – ${b.duels.wordleMois.lui} ${nomLui}</p></div>
+      <div><h3>🧠 Quiz du jour</h3>${barreDuel(b.duels.quiz, nomLui)}<p class="doux">Ce mois-ci : toi ${b.duels.quizMois.moi} – ${b.duels.quizMois.lui} ${nomLui}</p></div></section>
+
+    <section class="carte pile"><div class="etiquette">Mot du jour · 14 derniers jours</div>
+      <div class="mini-histo"><span class="doux">Toi</span>${b.recents.map(r => cellule(r.moi)).join('')}
+        <span class="doux">${nomLui}</span>${b.recents.map(r => cellule(r.lui)).join('')}
+        <span></span>${b.recents.map((r, i) => `<i class="jour-lettre">${i % 2 ? '' : new Date(r.jour + 'T12:00:00').getDate()}</i>`).join('')}</div>
+      <p class="doux">Nombre d’essais pour trouver le mot (✗ = raté).</p></section>
+
+    <section class="carte pile"><div class="etiquette">Fiches</div>
+      <div class="scores"><span></span><span class="t">${e(a.moi.emoji)} Toi</span><span class="t">${lui ? e(lui.emoji) + ' ' + nomLui : ''}</span>
+      ${ligne('Mots trouvés', p => `${p.gagnees}/${p.parties}`)}
+      ${ligne('Essais en moyenne', moy)}
+      ${ligne('Meilleur mot', p => p.meilleur ? p.meilleur + ' essai' + (p.meilleur > 1 ? 's' : '') : '–')}
+      ${ligne('Quiz : bonnes réponses', p => `${p.justes}/${p.questions}`)}
+      ${ligne('Quiz : réussite', p => pct(p.justes, p.questions))}
+      ${ligne('Morceaux devinés', p => `${p.trouves}/${p.morceaux}`)}
+      ${ligne('Questions du jour', p => p.reponses)}
+      ${ligne('Petits mots', p => p.mots)}</div></section>
+
+    <h2 style="margin-top:22px">Historique</h2>
+    ${S.journal.length ? S.journal.map(jour).join('') : '<div class="vide"><div class="ic">📖</div>Rien encore : répondez à la question du jour ou jouez au mot du jour, et ça s’affichera ici.</div>'}
+    ${S.suite ? '<button class="contour plein" id="plusAncien">Voir les 30 jours d’avant</button>' : ''}
+  </div>`;
+  $('#plusAncien')?.addEventListener('click', () => essai(async () => {
+    const y = window.scrollY, j = await api('journal', { avant: S.suite });
+    S.journal = [...S.journal, ...j.jours]; S.suite = j.suite; await vueJournal(true); window.scrollTo(0, y);
+  }));
 }
 
 // ---------------------------------------------------------------- Nous

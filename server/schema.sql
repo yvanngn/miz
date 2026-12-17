@@ -128,3 +128,5 @@ alter table bulle_culture add column if not exists justes int not null default 0
 -- Souvenirs : poids de la photo (pour la limite de stockage) et lien vers une vidéo hébergée ailleurs
 alter table bulle_souvenirs add column if not exists taille int not null default 0;
 alter table bulle_souvenirs add column if not exists lien text not null default '';
+-- Journal : jour où un blind test a été terminé
+alter table bulle_blind_rep add column if not exists fini_jour date;
