@@ -233,11 +233,11 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
     },
 
     // ---------- Blind test ----------
-    async blindCreer(moi, { deezer_id, titre, artiste, pochette, indice }) {
+    async blindCreer(moi, { deezer_id, titre, artiste, pochette, indice, instru }) {
       deezer_id = Math.floor(+deezer_id); if (!(deezer_id > 0)) throw new Refus('Choisis un morceau');
       titre = txt(titre, 150); artiste = txt(artiste, 150); if (!titre || !artiste) throw new Refus('Morceau incomplet');
       const p = /^https:\/\/[a-z0-9.-]*dzcdn\.net\//.test(String(pochette)) ? String(pochette).slice(0, 300) : '';
-      await q('insert into bulle_blind (couple_id, auteur_id, deezer_id, titre, artiste, pochette, indice) values ($1, $2, $3, $4, $5, $6, $7)', [moi.couple_id, moi.id, deezer_id, titre, artiste, p, txt(indice, 120)]);
+      await q('insert into bulle_blind (couple_id, auteur_id, deezer_id, titre, artiste, pochette, indice, instru) values ($1, $2, $3, $4, $5, $6, $7, $8)', [moi.couple_id, moi.id, deezer_id, titre, artiste, p, txt(indice, 120), !!instru]);
       await prevenir(moi, 'jeux', `🎧 ${moi.nom} t’envoie un blind test`, 'Devine le morceau en 3 essais.', 'jeux');
       return true;
     },
@@ -248,7 +248,7 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
         where b.couple_id = $1 order by b.created_at desc limit 200`, [moi.couple_id, moi.id]);
       return rows.map(b => {
         const mien = b.auteur_id === moi.id, fini = mien || !!b.fini;
-        return { id: b.id, de_moi: mien, deezer_id: b.deezer_id, indice: b.indice, created_at: b.created_at,
+        return { id: b.id, de_moi: mien, deezer_id: b.deezer_id, indice: b.indice, instru: b.instru, created_at: b.created_at,
           titre: fini ? b.titre : null, artiste: fini ? b.artiste : null, pochette: fini ? b.pochette : null,
           essais: mien ? (b.essais_lui || []) : (b.essais || []), trouve: mien ? b.trouve_lui : b.trouve, fini: mien ? b.fini_lui : b.fini };
       });

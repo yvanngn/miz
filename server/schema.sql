@@ -174,3 +174,5 @@ alter table bulle_wordle add column if not exists fini_a timestamptz;
 alter table bulle_culture add column if not exists fini_a timestamptz;
 alter table bulle_blind_rep add column if not exists fini_a timestamptz;
 alter table bulle_avoir_note add column if not exists a timestamptz;
+-- Blind test : version sans paroles choisie par celui qui l'envoie
+alter table bulle_blind add column if not exists instru boolean not null default false;

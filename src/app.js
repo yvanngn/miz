@@ -242,21 +242,41 @@ async function vueQuiz() {
 
 // Blind test (extraits Deezer de 30 s)
 let audio = null;
-function jouer(src, bouton) {
-  if (audio && audio.dataset.src === src && !audio.paused) { audio.pause(); bouton.textContent = '▶'; return; }
-  audio?.pause(); $$('.lecteur, [data-ecoute]').forEach(b => b.textContent = '▶');
+// Lecture d'un extrait ; max = secondes d'écoute autorisées (blind test : 3 s, puis 6 s, puis 12 s)
+let arret = null;
+function jouer(src, bouton, max = 0) {
+  const libelle = () => bouton.dataset.libelle || '▶';
+  if (audio && audio.dataset.src === src && !audio.paused) { audio.pause(); bouton.textContent = libelle(); return; }
+  audio?.pause(); clearTimeout(arret); $$('.lecteur, [data-ecoute]').forEach(b => b.textContent = b.dataset.libelle || '▶');
   audio = new Audio(src); audio.dataset.src = src;
   bouton.textContent = '⏸'; audio.play().catch(() => toast('Lecture impossible'));
-  audio.onended = () => { bouton.textContent = '▶'; };
+  if (max) audio.addEventListener('playing', () => { clearTimeout(arret); arret = setTimeout(() => { audio.pause(); bouton.textContent = libelle(); }, max * 1000); }, { once: true });
+  audio.onended = () => { bouton.textContent = libelle(); };
 }
+const DUREES = [3, 6, 12];   // secondes d'écoute selon le nombre d'essais déjà faits
 async function vueBlind(creation = false) {
   const lui = S.acc?.lui;
   if (creation) {
-    let choisi = null;
+    let choisi = null, ecoute = null;   // ecoute = version sans paroles choisie (sinon on fait écouter l'original)
+    const SANS_PAROLES = /instrumental|karaok|backing track|piano|acoustic version|cover instrumental|8.?bit|lofi|lo-fi|orchestral|symphon/i;
+    async function chercherInstru() {
+      const zone = $('#instru'); zone.hidden = false; zone.innerHTML = '<p class="doux">Recherche de versions sans paroles…</p>';
+      const base = choisi.titre.replace(/\(.*?\)|\[.*?\]| - .*$/g, '').trim();
+      const lots = await Promise.all([`${base} ${choisi.artiste} instrumental`, `${base} karaoke`, `${base} instrumental`].map(q => get('deezer/search?q=' + encodeURIComponent(q)).catch(() => [])));
+      const vus = new Set(), r = lots.flat().filter(x => x.id !== choisi.id && SANS_PAROLES.test(x.titre + ' ' + x.artiste) && !vus.has(x.id) && vus.add(x.id)).slice(0, 6);
+      zone.innerHTML = `<div class="etiquette">Version sans paroles</div>${r.length ? `<p class="doux">Écoute pour vérifier que c’est bien le même morceau, puis choisis-la. Le titre à deviner reste « ${e(choisi.titre)} ».</p>
+        ${r.map((x, i) => `<div class="resultat-deezer" data-k="${i}"><img src="${e(x.pochette)}" alt=""><div class="corps" style="flex:1;min-width:0"><div class="titre" style="font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(x.titre)}</div><div class="doux">${e(x.artiste)}</div></div>
+          <button class="contour" data-ecoute-i="${i}">▶</button><button data-instru="${i}">Prendre</button></div>`).join('')}
+        <button class="leger" data-instru="-1">Garder la version originale (avec paroles)</button>` : '<p class="doux">Pas de version sans paroles trouvée : ce sera la version originale.</p>'}`;
+      $$('[data-ecoute-i]', zone).forEach(b => b.onclick = () => jouer(r[b.dataset.ecouteI].preview, b));
+      $$('[data-instru]', zone).forEach(b => b.onclick = () => { ecoute = +b.dataset.instru >= 0 ? r[b.dataset.instru] : null; $$('[data-k]', zone).forEach(x => x.classList.toggle('choisi', ecoute && +x.dataset.k === +b.dataset.instru)); toast(ecoute ? 'Version sans paroles choisie 🎹' : 'Version originale'); $('#fb').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+      if (!r.length) $('#fb').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
     app.innerHTML = `<div class="pile apparait">${retour('jeux', 'Jeux')}<h2>Choisis un morceau</h2>
-      <p class="doux">${e(lui?.nom || 'Ta moitié')} entendra 30 secondes et aura 3 essais pour trouver le titre.</p>
+      <p class="doux">${e(lui?.nom || 'Ta moitié')} aura 3 essais : il ou elle n’entendra que 3 secondes, puis 6, puis 12 après chaque erreur. Choisis une version sans paroles si tu peux, c’est bien plus dur !</p>
       <form id="fs" class="ligne"><input name="q" placeholder="Titre, artiste…" required><button>🔎</button></form>
       <div id="res" class="pile"></div>
+      <div id="instru" class="carte pile" hidden></div>
       <form id="fb" class="carte pile" hidden><div><label>Un indice ? (facultatif)</label><input name="indice" maxlength="120" placeholder="La chanson de notre premier été"></div><button class="plein">Envoyer le blind test 🎧</button></form></div>`;
     brancherRetour();
     $('#fs').onsubmit = ev => {
@@ -266,12 +286,12 @@ async function vueBlind(creation = false) {
         $('#res').innerHTML = r.length ? r.map((x, i) => `<div class="resultat-deezer" data-i="${i}"><img src="${e(x.pochette)}" alt=""><div class="corps" style="flex:1;min-width:0"><div class="titre" style="font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(x.titre)}</div><div class="doux">${e(x.artiste)}</div></div>
           <button class="contour" data-ecoute="${i}">▶</button><button data-choisir="${i}">Choisir</button></div>`).join('') : '<p class="doux">Rien trouvé.</p>';
         $$('[data-ecoute]').forEach(b => b.onclick = () => jouer(r[b.dataset.ecoute].preview, b));
-        $$('[data-choisir]').forEach(b => b.onclick = () => { choisi = r[b.dataset.choisir]; $$('.resultat-deezer').forEach(x => x.classList.toggle('choisi', x === b.parentElement)); $('#fb').hidden = false; $('#fb').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+        $$('[data-choisir]').forEach(b => b.onclick = () => { choisi = r[b.dataset.choisir]; ecoute = null; $$('.resultat-deezer').forEach(x => x.classList.toggle('choisi', x === b.parentElement)); $('#fb').hidden = false; chercherInstru(); });
       });
     };
     $('#fb').onsubmit = ev => {
       ev.preventDefault(); if (!choisi) return;
-      essai(async () => { await api('blind_creer', { deezer_id: choisi.id, titre: choisi.titre, artiste: choisi.artiste, pochette: choisi.pochette, indice: ev.target.indice.value }); audio?.pause(); toast('Blind test envoyé 🎧'); vueBlind(); });
+      essai(async () => { await api('blind_creer', { deezer_id: (ecoute || choisi).id, titre: choisi.titre, artiste: choisi.artiste, pochette: choisi.pochette, indice: ev.target.indice.value, instru: !!ecoute }); audio?.pause(); toast('Blind test envoyé 🎧'); vueBlind(); });
     };
     return;
   }
@@ -279,8 +299,8 @@ async function vueBlind(creation = false) {
   const aFaire = liste.filter(b => !b.de_moi && !b.fini), faits = liste.filter(b => !b.de_moi && b.fini), miens = liste.filter(b => b.de_moi);
   app.innerHTML = `<div class="pile apparait">${retour('jeux', 'Jeux')}
     <div class="ligne entre"><h2>Blind test</h2><button id="nouv">+ Morceau</button></div>
-    ${aFaire.length ? aFaire.map(b => `<div class="carte pile" data-id="${b.id}"><div class="ligne"><button class="lecteur" data-src="${e(urlAvecJeton('deezer/ecoute/' + b.id))}">▶</button>
-      <div><b>Quel est ce morceau ?</b>${b.indice ? `<div class="doux">Indice : ${e(b.indice)}</div>` : ''}<div class="doux">${3 - b.essais.length} essai${3 - b.essais.length > 1 ? 's' : ''} restant${3 - b.essais.length > 1 ? 's' : ''}${b.essais.length ? ' · déjà tenté : ' + b.essais.map(e).join(', ') : ''}</div></div></div>
+    ${aFaire.length ? aFaire.map(b => `<div class="carte pile" data-id="${b.id}"><div class="ligne"><button class="lecteur" data-max="${DUREES[b.essais.length] || 12}" data-libelle="▶ ${DUREES[b.essais.length] || 12} s" data-src="${e(urlAvecJeton('deezer/ecoute/' + b.id))}">▶ ${DUREES[b.essais.length] || 12} s</button>
+      <div><b>Quel est ce morceau ?</b>${b.instru ? '<div class="doux">🎹 Version sans paroles</div>' : ''}${b.indice ? `<div class="doux">Indice : ${e(b.indice)}</div>` : ''}<div class="doux">${3 - b.essais.length} essai${3 - b.essais.length > 1 ? 's' : ''} restant${3 - b.essais.length > 1 ? 's' : ''}${b.essais.length ? ' · déjà tenté : ' + b.essais.map(e).join(', ') : ''}</div></div></div>
       <form class="ligne"><input name="essai" placeholder="Le titre…" required autocomplete="off"><button>OK</button></form></div>`).join('')
       : `<div class="vide"><div class="ic">🎧</div>Aucun morceau à deviner. Envoie-en un !</div>`}
     ${miens.length ? `<div class="etiquette">Tes morceaux</div>${miens.map(b => `<div class="item"><img class="pochette" src="${e(b.pochette)}" alt=""><div class="corps"><div class="titre">${e(b.titre)}</div><div class="doux">${e(b.artiste)}</div></div>
@@ -289,13 +309,13 @@ async function vueBlind(creation = false) {
   </div>`;
   brancherRetour();
   $('#nouv').onclick = () => vueBlind(true);
-  $$('.lecteur').forEach(b => b.onclick = () => jouer(b.dataset.src, b));
+  $$('.lecteur').forEach(b => b.onclick = () => jouer(b.dataset.src, b, +b.dataset.max));
   $$('[data-id] form').forEach(f => f.onsubmit = ev => {
     ev.preventDefault(); const id = f.closest('[data-id]').dataset.id;
     essai(async () => {
       const r = await api('blind_deviner', { id, essai: f.essai.value });
       if (r.fini) { audio?.pause(); toast(r.trouve ? `Trouvé ! ${r.titre} 🎉` : `C’était « ${r.titre} »`); vueBlind(); }
-      else { toast(`Non… encore ${r.restants} essai${r.restants > 1 ? 's' : ''}`); f.essai.value = ''; }
+      else { audio?.pause(); toast(`Non… encore ${r.restants} essai${r.restants > 1 ? 's' : ''} : tu entendras ${DUREES[3 - r.restants] || 12} s`); vueBlind(); }
     });
   });
 }

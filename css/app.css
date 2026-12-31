@@ -301,3 +301,4 @@ input[type=date], input[type=datetime-local] { color-scheme: dark; }
 .install .doux { margin-top: 6px; }
 .jour-journal li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; align-items: baseline; }
 .jour-journal time { font: 700 13px 'Alegreya Sans', sans-serif; color: var(--or); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lecteur { width: auto; min-width: 72px; padding: 0 10px; border-radius: 32px; font-size: 16px; }
