@@ -26,6 +26,7 @@ export const NOTIFS = {
   mot: { nom: 'Un petit mot (et le jour où un mot scellé s’ouvre)', defaut: true },
   jeux: { nom: 'Un blind test reçu, son score au mot du jour', defaut: true },
   avoir: { nom: 'La liste « À voir » : ajouts et notes', defaut: true },
+  calendrier: { nom: 'Le calendrier : un moment ajouté ou modifié', defaut: true },
   rappel: { nom: 'Le rappel du soir (20 h 30) si tu n’as pas répondu', defaut: true },
 };
 const GENRES = ['film', 'serie', 'anime', 'jeu', 'livre', 'autre'];
@@ -127,6 +128,7 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
         let d = jours.has(j) ? j : veille(j);
         while (jours.has(d)) { serie++; d = veille(d); }
       }
+      const prochain = await one('select id, debut::text, fin::text, titre from bulle_evenements where couple_id = $1 and fin >= $2 order by debut limit 1', [c.id, j]);
       const hasard = await one("select id, titre, genre from bulle_avoir where couple_id = $1 and statut = 'a_voir' order by random() limit 1", [c.id]);
       return {
         jour: j,
@@ -138,7 +140,7 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
         mots: mots.map(m => (!m.de_moi && m.ouvrir_le && m.ouvrir_le > j)
           ? { id: m.id, de_moi: false, scelle: true, ouvrir_le: m.ouvrir_le } : m),
         serie,
-        hasard,
+        hasard, prochain,
         jeux: await this.jeuxEnAttente(moi),
       };
     },
@@ -337,6 +339,43 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
     async avoirSupprimer(moi, { id }) {
       const r = await one('delete from bulle_avoir where id = $1 and couple_id = $2 and auteur_id = $3 returning id', [id, moi.couple_id, moi.id]);
       if (!r) throw new Refus('Seul celui ou celle qui l’a ajouté peut le retirer');
+      return true;
+    },
+
+    // ---------- Calendrier : nos moments ----------
+    async evenements(moi, { mois } = {}) {   // ceux qui touchent le mois affiché, ou à venir + passés récents si pas de mois
+      const champs = `e.id, e.debut::text, e.fin::text, e.titre, e.details, e.auteur_id = $2 as de_moi, (e.modifie_par is not null and e.modifie_par <> e.auteur_id) as modifie`;
+      if (/^\d{4}-\d{2}$/.test(String(mois))) {
+        const d = mois + '-01', f = new Date(Date.UTC(+mois.slice(0, 4), +mois.slice(5, 7), 0)).toISOString().slice(0, 10);
+        return all(`select ${champs} from bulle_evenements e where e.couple_id = $1 and e.debut <= $4 and e.fin >= $3 order by e.debut`, [moi.couple_id, moi.id, d, f]);
+      }
+      const j = today();
+      return {
+        aVenir: await all(`select ${champs} from bulle_evenements e where e.couple_id = $1 and e.fin >= $3 order by e.debut limit 20`, [moi.couple_id, moi.id, j]),
+        passes: await all(`select ${champs} from bulle_evenements e where e.couple_id = $1 and e.fin < $3 order by e.debut desc limit 60`, [moi.couple_id, moi.id, j]),
+      };
+    },
+    async evenementEnregistrer(moi, { id, debut, fin, titre, details }) {
+      debut = okJour(debut); fin = okJour(fin) || debut; titre = txt(titre, 100); details = txt(details, 3000);
+      if (!debut) throw new Refus('Choisis une date');
+      if (!titre) throw new Refus('Un titre ? (ex. « Céline à Paris »)');
+      if (fin < debut) throw new Refus('La fin est avant le début');
+      if ((Date.parse(fin) - Date.parse(debut)) / 864e5 > 92) throw new Refus('Trois mois au plus');
+      const quand = debut === fin ? new Date(debut + 'T12:00:00Z').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+        : `du ${new Date(debut + 'T12:00:00Z').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} au ${new Date(fin + 'T12:00:00Z').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`;
+      if (id) {
+        const r = await one('update bulle_evenements set debut = $3, fin = $4, titre = $5, details = $6, modifie_par = $7, updated_at = now() where id = $1 and couple_id = $2 returning id', [id, moi.couple_id, debut, fin, titre, details, moi.id]);
+        if (!r) throw new Refus('Introuvable');
+        await prevenir(moi, 'calendrier', `📅 ${moi.nom} a modifié « ${titre} »`, quand, 'nous');
+        return r.id;
+      }
+      const r = await one('insert into bulle_evenements (couple_id, auteur_id, debut, fin, titre, details) values ($1, $2, $3, $4, $5, $6) returning id', [moi.couple_id, moi.id, debut, fin, titre, details]);
+      await prevenir(moi, 'calendrier', `📅 ${moi.nom} a ajouté « ${titre} »`, quand, 'nous');
+      return r.id;
+    },
+    async evenementSupprimer(moi, { id }) {
+      const r = await one('delete from bulle_evenements where id = $1 and couple_id = $2 returning id', [id, moi.couple_id]);
+      if (!r) throw new Refus('Introuvable');
       return true;
     },
 

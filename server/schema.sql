@@ -176,3 +176,18 @@ alter table bulle_blind_rep add column if not exists fini_a timestamptz;
 alter table bulle_avoir_note add column if not exists a timestamptz;
 -- Blind test : version sans paroles choisie par celui qui l'envoie
 alter table bulle_blind add column if not exists instru boolean not null default false;
+
+-- Calendrier : nos moments (à venir ou passés), sur un ou plusieurs jours, avec ce qu'on va faire / ce qu'on a fait
+create table if not exists bulle_evenements (
+  id uuid primary key default gen_random_uuid(),
+  couple_id uuid not null references bulle_couples(id) on delete cascade,
+  auteur_id uuid not null references bulle_membres(id) on delete cascade,
+  debut date not null,
+  fin date not null,
+  titre text not null,
+  details text not null default '',
+  modifie_par uuid references bulle_membres(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists bulle_evenements_couple on bulle_evenements(couple_id, debut);

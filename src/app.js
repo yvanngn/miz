@@ -80,6 +80,8 @@ async function vueJour() {
 
     ${a.couple.retrouvailles && compteARebours(a.couple.retrouvailles) ? `<div class="carte rose"><div class="etiquette">Avant de se retrouver</div><div id="compte">${compteARebours(a.couple.retrouvailles)}</div></div>` : ''}
 
+    ${a.prochain ? `<section class="carte pile" id="prochain" style="cursor:pointer"><div class="etiquette">Prochain moment</div>
+      <h3>📅 ${e(a.prochain.titre)}</h3><p class="doux">${e(periode(a.prochain))} · ${e(a.prochain.debut <= a.jour ? 'en ce moment 💞' : dansJours(a.prochain.debut))}</p></section>` : ''}
     <div class="ligne entre">${a.serie ? `<span class="serie">🔥 ${a.serie} jour${a.serie > 1 ? 's' : ''} de suite</span>` : '<span class="doux">Répondez tous les deux pour lancer une série 🔥</span>'}
       ${ensemble !== null && ensemble >= 0 ? `<span class="doux">${ensemble} jours ensemble</span>` : ''}</div>
 
@@ -132,6 +134,7 @@ async function vueJour() {
   $('#ecrire').onclick = () => { $('#fmot').hidden = !$('#fmot').hidden; };
   $('#fmot').onsubmit = ev => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target)); essai(async () => { await api('mot', f); toast('Mot déposé 💌'); vueJour(); }); };
   $('#hasard')?.addEventListener('click', () => aller('avoir'));
+  $('#prochain')?.addEventListener('click', () => { S.jourChoisi = a.prochain.debut; S.mois = a.prochain.debut.slice(0, 7); aller('nous'); });
   if ($('#compte')) { clearInterval(S.chrono); S.chrono = setInterval(() => { const c = $('#compte'); if (!c) return clearInterval(S.chrono); const x = compteARebours(a.couple.retrouvailles); if (x) c.innerHTML = x; }, 1000); }
 }
 function vueJourModif(t) {
@@ -169,7 +172,7 @@ async function vueJeux() {
 const CLAVIER = ['AZERTYUIOP', 'QSDFGHJKLM', '⏎WXCVBN⌫'];
 async function vueWordle() {
   let w = await essai(() => api('wordle')); if (!w || S.tab !== 'jeux') return;
-  let saisie = '', anime = -1;
+  let saisie = '', anime = -1, premiere = true;
   function dessiner() {
     const etat = {};
     for (const x of w.essais) x.mot.split('').forEach((l, i) => { etat[l] = Math.max(etat[l] ?? -1, x.c[i]); });
@@ -179,7 +182,7 @@ async function vueWordle() {
       rangees.push(`<div class="rangee">${[0, 1, 2, 3, 4].map(i => `<div class="case ${x ? 'c' + x.c[i] + (r === anime ? ' revele' : '') : txt[i] ? 'pleine' : ''}" ${r === anime ? `style="animation-delay:${i * 90}ms"` : ''}>${e(txt[i] || '')}</div>`).join('')}</div>`);
     }
     const l = w.lui;
-    app.innerHTML = `<div class="apparait">${retour('jeux', 'Jeux')}
+    app.innerHTML = `<div class="${premiere ? 'apparait' : ''}">${retour('jeux', 'Jeux')}
       <div class="ligne entre"><h2>Le mot du jour</h2><span class="doux">${e(dateFr(w.jour))}</span></div>
       <div class="grille">${rangees.join('')}</div>
       ${w.fini ? `<div class="carte pile" style="text-align:center"><h3>${w.gagne ? `Bravo ! ${w.essais.length}/6 🎉` : 'Raté pour aujourd’hui'}</h3>
@@ -189,7 +192,7 @@ async function vueWordle() {
           : `<p class="doux">${e(S.acc?.lui?.nom || 'Ta moitié')} n’a pas encore fini (${l.nb} essai${l.nb > 1 ? 's' : ''})</p>`) : ''}</div>`
       : `<div class="clavier">${CLAVIER.map(r => `<div class="r">${[...r].map(k => `<button class="${k === '⏎' || k === '⌫' ? 'large' : ''} ${etat[k] !== undefined ? 'c' + etat[k] : ''}" data-k="${k}">${k === '⏎' ? 'Entrer' : k}</button>`).join('')}</div>`).join('')}</div>`}
     </div>`;
-    anime = -1;
+    anime = -1; premiere = false;
     brancherRetour();
     $$('[data-k]').forEach(b => b.onclick = () => touche(b.dataset.k));
   }
@@ -203,6 +206,11 @@ async function vueWordle() {
       w = r; saisie = ''; anime = w.essais.length - 1;
       if (w.fini) { $('#tabs .pastille').hidden = true; toast(w.gagne ? 'Trouvé ! 🎉' : 'Dommage…'); }
     } else if (saisie.length < 5) saisie += k;
+    else return;
+    if (k !== '⏎') {   // une lettre : on ne touche qu'aux cases de la rangée en cours
+      const cases = $$('.grille .rangee')[w.essais.length]?.children;
+      if (cases) { [...cases].forEach((c, i) => { c.textContent = saisie[i] || ''; c.classList.toggle('pleine', !!saisie[i]); }); return; }
+    }
     dessiner();
   }
   document.onkeydown = ev => {
@@ -253,7 +261,7 @@ function jouer(src, bouton, max = 0) {
   if (max) audio.addEventListener('playing', () => { clearTimeout(arret); arret = setTimeout(() => { audio.pause(); bouton.textContent = libelle(); }, max * 1000); }, { once: true });
   audio.onended = () => { bouton.textContent = libelle(); };
 }
-const DUREES = [3, 6, 12];   // secondes d'écoute selon le nombre d'essais déjà faits
+const DUREES = [1, 3, 8];   // secondes d'écoute selon le nombre d'essais déjà faits
 async function vueBlind(creation = false) {
   const lui = S.acc?.lui;
   if (creation) {
@@ -273,7 +281,7 @@ async function vueBlind(creation = false) {
       if (!r.length) $('#fb').scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
     app.innerHTML = `<div class="pile apparait">${retour('jeux', 'Jeux')}<h2>Choisis un morceau</h2>
-      <p class="doux">${e(lui?.nom || 'Ta moitié')} aura 3 essais : il ou elle n’entendra que 3 secondes, puis 6, puis 12 après chaque erreur. Choisis une version sans paroles si tu peux, c’est bien plus dur !</p>
+      <p class="doux">${e(lui?.nom || 'Ta moitié')} aura 3 essais : il ou elle n’entendra qu’1 seconde, puis 3, puis 8 après chaque erreur. Choisis une version sans paroles si tu peux, c’est bien plus dur !</p>
       <form id="fs" class="ligne"><input name="q" placeholder="Titre, artiste…" required><button>🔎</button></form>
       <div id="res" class="pile"></div>
       <div id="instru" class="carte pile" hidden></div>
@@ -299,7 +307,7 @@ async function vueBlind(creation = false) {
   const aFaire = liste.filter(b => !b.de_moi && !b.fini), faits = liste.filter(b => !b.de_moi && b.fini), miens = liste.filter(b => b.de_moi);
   app.innerHTML = `<div class="pile apparait">${retour('jeux', 'Jeux')}
     <div class="ligne entre"><h2>Blind test</h2><button id="nouv">+ Morceau</button></div>
-    ${aFaire.length ? aFaire.map(b => `<div class="carte pile" data-id="${b.id}"><div class="ligne"><button class="lecteur" data-max="${DUREES[b.essais.length] || 12}" data-libelle="▶ ${DUREES[b.essais.length] || 12} s" data-src="${e(urlAvecJeton('deezer/ecoute/' + b.id))}">▶ ${DUREES[b.essais.length] || 12} s</button>
+    ${aFaire.length ? aFaire.map(b => `<div class="carte pile" data-id="${b.id}"><div class="ligne"><button class="lecteur" data-max="${DUREES[b.essais.length] || 8}" data-libelle="▶ ${DUREES[b.essais.length] || 8} s" data-src="${e(urlAvecJeton('deezer/ecoute/' + b.id))}">▶ ${DUREES[b.essais.length] || 8} s</button>
       <div><b>Quel est ce morceau ?</b>${b.instru ? '<div class="doux">🎹 Version sans paroles</div>' : ''}${b.indice ? `<div class="doux">Indice : ${e(b.indice)}</div>` : ''}<div class="doux">${3 - b.essais.length} essai${3 - b.essais.length > 1 ? 's' : ''} restant${3 - b.essais.length > 1 ? 's' : ''}${b.essais.length ? ' · déjà tenté : ' + b.essais.map(e).join(', ') : ''}</div></div></div>
       <form class="ligne"><input name="essai" placeholder="Le titre…" required autocomplete="off"><button>OK</button></form></div>`).join('')
       : `<div class="vide"><div class="ic">🎧</div>Aucun morceau à deviner. Envoie-en un !</div>`}
@@ -315,7 +323,7 @@ async function vueBlind(creation = false) {
     essai(async () => {
       const r = await api('blind_deviner', { id, essai: f.essai.value });
       if (r.fini) { audio?.pause(); toast(r.trouve ? `Trouvé ! ${r.titre} 🎉` : `C’était « ${r.titre} »`); vueBlind(); }
-      else { audio?.pause(); toast(`Non… encore ${r.restants} essai${r.restants > 1 ? 's' : ''} : tu entendras ${DUREES[3 - r.restants] || 12} s`); vueBlind(); }
+      else { audio?.pause(); toast(`Non… encore ${r.restants} essai${r.restants > 1 ? 's' : ''} : tu entendras ${DUREES[3 - r.restants] || 8} s`); vueBlind(); }
     });
   });
 }
@@ -450,26 +458,55 @@ async function vueJournal(plus = false) {
   }));
 }
 
+// ---------------------------------------------------------------- Calendrier : humeurs + nos moments
+const jourTxt = (j, an = false) => dateFr(j, { weekday: 'long', day: 'numeric', month: 'long', ...(an ? { year: 'numeric' } : {}) });
+const periode = ev => ev.debut === ev.fin ? jourTxt(ev.debut, true) : `du ${dateFr(ev.debut, { day: 'numeric', month: 'long' })} au ${dateFr(ev.fin, { day: 'numeric', month: 'long', year: 'numeric' })}`;
+const dansJours = j => { const n = Math.round((Date.parse(j + 'T12:00:00') - Date.parse(jourLocal() + 'T12:00:00')) / 864e5); return n === 0 ? 'aujourd’hui' : n === 1 ? 'demain' : n > 1 ? `dans ${n} jours` : n === -1 ? 'hier' : `il y a ${-n} jours`; };
+function carteMoment(ev, nomLui) {
+  return `<article class="moment" data-ev="${ev.id}"><div class="ligne entre" style="align-items:flex-start"><div><h3>${e(ev.titre)}</h3>
+    <p class="doux">${e(periode(ev))} · ${e(dansJours(ev.debut))}</p></div><button class="leger" data-modifier="${ev.id}" style="min-height:0;padding:4px 0">Modifier</button></div>
+    ${ev.details ? `<p class="details">${nl(ev.details)}</p>` : ''}
+    <p class="doux" style="font-size:12px">Ajouté par ${ev.de_moi ? 'toi' : nomLui}${ev.modifie ? ' · modifié' : ''}</p></article>`;
+}
+function formMoment(ev, jour) {
+  const v = ev || { debut: jour, fin: jour, titre: '', details: '' }, passe = (v.fin || jour) < jourLocal();
+  return `<form id="fmom" class="carte pile"><div class="etiquette">${ev ? 'Modifier ce moment' : 'Nouveau moment'}</div>
+    <div><label>Titre</label><input name="titre" maxlength="100" required value="${e(v.titre)}" placeholder="Céline vient à Paris, Week-end à Lyon…"></div>
+    <div class="ligne" style="gap:10px"><div style="flex:1"><label>Du</label><input type="date" name="debut" required value="${e(v.debut)}"></div><div style="flex:1"><label>Au</label><input type="date" name="fin" required value="${e(v.fin)}"></div></div>
+    <div><label>${passe ? 'Ce qu’on a fait' : 'Ce qu’on va faire'}</label><textarea name="details" maxlength="3000" rows="5" placeholder="${passe ? 'Balade au bord du lac, crêpes, film le soir…' : 'Vendredi : resto japonais. Samedi : musée, ciné…'}">${e(v.details)}</textarea></div>
+    <div class="ligne entre"><button class="plein" style="flex:1">Enregistrer</button></div>
+    <div class="ligne entre"><button type="button" class="leger" id="annulerMom">Annuler</button>${ev ? '<button type="button" class="leger" id="supprMom">Supprimer</button>' : ''}</div></form>`;
+}
+
 // ---------------------------------------------------------------- Nous
 async function vueNous() {
   const a = S.acc || await essai(chargerAccueil); if (!a) return;
   const mois = S.mois || a.jour.slice(0, 7);
-  const [hum, hist, notifsHtml] = await Promise.all([essai(() => api('humeurs_mois', { mois })), essai(() => api('historique')), blocNotifs()]);
+  const [hum, hist, notifsHtml, evs, liste] = await Promise.all([essai(() => api('humeurs_mois', { mois })), essai(() => api('historique')), blocNotifs(), essai(() => api('evenements', { mois })), essai(() => api('evenements'))]);
   if (S.tab !== 'nous') return;
   const [y, m] = mois.split('-').map(Number), premier = (new Date(y, m - 1, 1).getDay() + 6) % 7, nb = new Date(y, m, 0).getDate();
   const cases = [];
   for (let i = 0; i < premier; i++) cases.push('<div></div>');
   for (let d = 1; d <= nb; d++) {
     const j = `${mois}-${String(d).padStart(2, '0')}`, mm = (hum || []).find(h => h.jour === j && h.qui === 'moi'), ll = (hum || []).find(h => h.jour === j && h.qui === 'lui');
-    cases.push(`<div class="j" title="${e([mm?.mot, ll?.mot].filter(Boolean).join(' / '))}"><span class="e">${mm ? e(mm.emoji) : ''}${ll ? e(ll.emoji) : ''}</span>${mm || ll ? '' : d}</div>`);
+    const ev = (evs || []).filter(x => x.debut <= j && x.fin >= j), cls = ['j', ev.length ? 'evt' : '', ev.some(x => x.debut === j) ? 'evt-debut' : '', ev.some(x => x.fin === j) ? 'evt-fin' : '', j === a.jour ? 'auj' : '', j === S.jourChoisi ? 'choisi' : ''].join(' ');
+    cases.push(`<button type="button" class="${cls}" data-j="${j}" title="${e(ev.map(x => x.titre).join(' · '))}"><span class="n">${d}</span><span class="e">${mm ? e(mm.emoji) : ''}${ll ? e(ll.emoji) : ''}</span></button>`);
   }
   const decal = n => { const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
   const retro = a.couple.retrouvailles ? new Date(a.couple.retrouvailles) : null;
   const retroLocal = retro ? new Date(retro - retro.getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : '';
   app.innerHTML = `<div class="pile apparait"><h1>Nous</h1>
-    <section class="carte pile"><div class="etiquette">Calendrier des humeurs</div>
+    <section class="carte pile"><div class="etiquette">Notre calendrier</div>
       <div class="ligne entre"><button class="leger" id="mPrec">‹</button><h3>${e(new Date(y, m - 1, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }))}</h3><button class="leger" id="mSuiv">›</button></div>
-      <div class="cal">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<div class="t">${x}</div>`).join('')}${cases.join('')}</div></section>
+      <div class="cal">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<div class="t">${x}</div>`).join('')}${cases.join('')}</div>
+      <p class="doux" style="font-size:12px">Touche un jour pour voir ou ajouter un moment. <span class="pastille-evt"></span> = un moment prévu ou vécu.</p>
+      <div id="jourDetail"></div>
+      <button class="contour plein" id="ajoutMom">📅 Ajouter un moment</button></section>
+
+    <section class="carte pile"><div class="etiquette">À venir</div>
+      ${liste?.aVenir?.length ? liste.aVenir.map(x => carteMoment(x, e(a.lui?.nom || 'ta moitié'))).join('') : '<p class="doux">Rien de prévu pour l’instant. Ajoute votre prochain moment ensemble !</p>'}</section>
+    ${liste?.passes?.length ? `<section class="carte pile"><div class="etiquette">Ce qu’on a fait</div>${liste.passes.slice(0, S.tousPasses ? 60 : 5).map(x => carteMoment(x, e(a.lui?.nom || 'ta moitié'))).join('')}
+      ${liste.passes.length > 5 && !S.tousPasses ? `<button class="leger" id="tousPasses">Voir les ${liste.passes.length - 5} autres</button>` : ''}</section>` : ''}
 
     <form id="fr" class="carte pile"><div class="etiquette">Nos réglages</div>
       <div><label>Nom affiché</label><input name="nom" maxlength="30" value="${e(a.couple.nom)}"></div>
@@ -490,6 +527,30 @@ async function vueNous() {
   </div>`;
   let emoji = a.moi.emoji;
   brancherNotifs(vueNous);
+  // calendrier : jour choisi, ajout, modification
+  const tous = [...(liste?.aVenir || []), ...(liste?.passes || []), ...(evs || [])];
+  const ouvrirForm = (ev, jour) => {
+    $('#jourDetail').innerHTML = formMoment(ev, jour || S.jourChoisi || a.jour); $('#ajoutMom').hidden = true;
+    const f = $('#fmom'); f.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    f.debut.onchange = () => { if (!f.fin.value || f.fin.value < f.debut.value) f.fin.value = f.debut.value; };
+    f.onsubmit = evt => { evt.preventDefault(); const d = Object.fromEntries(new FormData(f)); essai(async () => { await api('evenement_enregistrer', { ...d, id: ev?.id }); toast('Enregistré 📅'); S.jourChoisi = d.debut; S.mois = d.debut.slice(0, 7); vueNous(); }); };
+    $('#annulerMom').onclick = () => { $('#jourDetail').innerHTML = ''; $('#ajoutMom').hidden = false; if (S.jourChoisi) montrerJour(S.jourChoisi); };
+    $('#supprMom')?.addEventListener('click', e2 => { if (!e2.target.dataset.ok) { e2.target.dataset.ok = 1; e2.target.textContent = 'Sûr ? Appuie encore'; return; } essai(async () => { await api('evenement_supprimer', { id: ev.id }); toast('Supprimé'); vueNous(); }); });
+  };
+  const montrerJour = j => {
+    const ev = (evs || []).filter(x => x.debut <= j && x.fin >= j), mm = (hum || []).find(h => h.jour === j && h.qui === 'moi'), ll = (hum || []).find(h => h.jour === j && h.qui === 'lui');
+    $('#jourDetail').innerHTML = `<div class="jour-choisi"><h3>${e(jourTxt(j))}</h3>
+      ${mm || ll ? `<p class="doux">Humeurs : ${mm ? 'toi ' + e(mm.emoji) + (mm.mot ? ' ' + e(mm.mot) : '') : ''}${mm && ll ? ' · ' : ''}${ll ? e(a.lui?.nom || '') + ' ' + e(ll.emoji) + (ll.mot ? ' ' + e(ll.mot) : '') : ''}</p>` : ''}
+      ${ev.map(x => carteMoment(x, e(a.lui?.nom || 'ta moitié'))).join('') || '<p class="doux">Aucun moment ce jour-là.</p>'}
+      <button class="contour plein" data-ajout-jour="${j}">+ Ajouter un moment ce jour-là</button></div>`;
+    $('[data-ajout-jour]').onclick = () => ouvrirForm(null, j);
+    $$('#jourDetail [data-modifier]').forEach(b => b.onclick = () => ouvrirForm(tous.find(x => x.id === b.dataset.modifier)));
+  };
+  $$('.cal [data-j]').forEach(b => b.onclick = () => { S.jourChoisi = b.dataset.j; $$('.cal [data-j]').forEach(x => x.classList.toggle('choisi', x === b)); $('#ajoutMom').hidden = false; montrerJour(b.dataset.j); });
+  $('#ajoutMom').onclick = () => ouvrirForm(null);
+  $$('[data-modifier]').forEach(b => { if (!b.closest('#jourDetail')) b.onclick = () => ouvrirForm(tous.find(x => x.id === b.dataset.modifier)); });
+  $('#tousPasses')?.addEventListener('click', () => { S.tousPasses = true; vueNous(); });
+  if (S.jourChoisi && S.jourChoisi.startsWith(mois)) montrerJour(S.jourChoisi);
   $('#mPrec').onclick = () => { S.mois = decal(-1); vueNous(); };
   $('#mSuiv').onclick = () => { S.mois = decal(1); vueNous(); };
   $$('#emo button').forEach(b => b.onclick = () => { $$('#emo button').forEach(x => x.classList.remove('choisi')); b.classList.add('choisi'); emoji = b.textContent; });

@@ -167,6 +167,20 @@ test('notifications : envoi à l’autre, réglages, abonnement périmé, rappel
   assert.ok(envois.some(([, c]) => /question du jour/.test(c.titre)));
 });
 
+test('calendrier : moments sur plusieurs jours, à venir et passés, modifiables par les deux', async () => {
+  const j = (await db.accueil(A)).jour, plus = n => new Date(Date.parse(j + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  await assert.rejects(db.evenementEnregistrer(A, { debut: plus(5), fin: plus(2), titre: 'X' }), /avant/);
+  const id = await db.evenementEnregistrer(A, { debut: plus(5), fin: plus(8), titre: 'Céline à Paris', details: 'Musée, resto japonais' });
+  await db.evenementEnregistrer(B, { debut: plus(-3), titre: 'Yvan est venu', details: 'Balade au bord du lac' });
+  const l = await db.evenements(B);
+  assert.equal(l.aVenir[0].titre, 'Céline à Paris'); assert.equal(l.passes[0].titre, 'Yvan est venu'); assert.equal(l.passes[0].fin, plus(-3));
+  await db.evenementEnregistrer(B, { id, debut: plus(5), fin: plus(9), titre: 'Céline à Paris', details: 'Musée, resto japonais, ciné' });
+  const m = await db.evenements(A, { mois: plus(9).slice(0, 7) });
+  assert.ok(m.some(e => e.id === id && e.fin === plus(9) && e.modifie));
+  assert.equal((await db.accueil(A)).prochain.titre, 'Céline à Paris');
+  await db.evenementSupprimer(B, { id }); assert.equal((await db.evenements(A)).aVenir.length, 0);
+});
+
 test('comptes par défaut : Yvan et Céline, code choisi à la première entrée', async () => {
   await db.pool.query('truncate bulle_couples cascade'); await db.migrate();
   assert.deepEqual((await db.profils()).map(p => [p.nom, p.pin]), [['Yvan', false], ['Céline', false]]);

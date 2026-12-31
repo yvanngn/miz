@@ -302,3 +302,23 @@ input[type=date], input[type=datetime-local] { color-scheme: dark; }
 .jour-journal li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; align-items: baseline; }
 .jour-journal time { font: 700 13px 'Alegreya Sans', sans-serif; color: var(--or); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lecteur { width: auto; min-width: 72px; padding: 0 10px; border-radius: 32px; font-size: 16px; }
+
+/* Notre calendrier */
+.cal button.j { all: unset; box-sizing: border-box; aspect-ratio: 1; border-radius: 6px; background: rgba(0,0,0,.35); border: 1px solid #2c241d; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; position: relative; line-height: 1.05; min-width: 0; }
+.cal button.j .n { font-size: 11px; color: var(--doux); }
+.cal button.j .e { font-size: 13px; min-height: 14px; }
+.cal button.j.evt { background: linear-gradient(180deg, rgba(163,38,42,.45), rgba(90,20,22,.55)); border-color: #7a2a26; border-radius: 0; }
+.cal button.j.evt .n { color: var(--or-clair); font-weight: 800; }
+.cal button.j.evt-debut { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
+.cal button.j.evt-fin { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+.cal button.j.auj { box-shadow: inset 0 0 0 2px var(--or); }
+.cal button.j.choisi { outline: 2px solid var(--or-clair); outline-offset: 1px; }
+.pastille-evt { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: #7a2a26; vertical-align: -1px; }
+.jour-choisi { border-top: 1px solid var(--ligne); padding-top: 12px; display: grid; gap: 10px; }
+.jour-choisi h3::first-letter, .moment h3::first-letter { text-transform: uppercase; }
+.moment { background: rgba(0,0,0,.3); border: 1px solid #3b3026; border-left: 3px solid #8e1f22; border-radius: 4px; padding: 10px 12px; }
+.moment + .moment { margin-top: 8px; }
+.moment .details { margin: 6px 0; font-size: 15px; }
+.clavier button { touch-action: manipulation; transition: none; }
+.clavier button:hover { filter: none; }
+.clavier button:active { transform: none; filter: brightness(1.3); }
