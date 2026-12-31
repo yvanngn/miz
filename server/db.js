@@ -20,7 +20,18 @@ export const jourDe = (t = Date.now(), tz = process.env.BULLE_TZ || 'Europe/Pari
   new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(t);
 const veille = j => new Date(Date.parse(j + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
 
-export function createDb(url, { now = () => Date.now() } = {}) {
+// Types de notifications, avec leur réglage par défaut (chacun peut les couper dans l'onglet Nous)
+export const NOTIFS = {
+  question: { nom: 'Sa réponse à la question du jour', defaut: true },
+  mot: { nom: 'Un petit mot (et le jour où un mot scellé s’ouvre)', defaut: true },
+  jeux: { nom: 'Un blind test reçu, son score au mot du jour', defaut: true },
+  avoir: { nom: 'La liste « À voir » : ajouts et notes', defaut: true },
+  rappel: { nom: 'Le rappel du soir (20 h 30) si tu n’as pas répondu', defaut: true },
+};
+const GENRES = ['film', 'serie', 'anime', 'jeu', 'livre', 'autre'];
+
+// push(abonnement, contenu) envoie une notification (web-push en vrai, une fausse fonction dans les tests)
+export function createDb(url, { now = () => Date.now(), push = null } = {}) {
   const pool = typeof url === 'object' ? url : new pg.Pool({ connectionString: url, max: 10 });
   const q = (t, a) => pool.query(t, a);
   const one = async (t, a) => (await q(t, a)).rows[0] || null;
@@ -33,6 +44,21 @@ export function createDb(url, { now = () => Date.now() } = {}) {
   async function appareil(membreId) { const t = randomBytes(24).toString('hex'); await q('insert into bulle_appareils (token_hash, membre_id) values ($1, $2)', [hash(t), membreId]); return t; }
   const autre = (moi) => one('select * from bulle_membres where couple_id = $1 and id <> $2', [moi.couple_id, moi.id]);
   const motDuJour = (coupleId, jour) => pick(MOTS, coupleId, jour, 'wordle');
+  const prefs = m => Object.fromEntries(Object.entries(NOTIFS).map(([k, v]) => [k, m.notifs?.[k] ?? v.defaut]));
+  // Envoie une notification à un membre (jamais bloquant : une erreur d'envoi ne casse rien)
+  async function notifier(membre, type, titre, texte, onglet = 'jour') {
+    try {
+      if (!push || !membre || !prefs(membre)[type]) return 0;
+      const subs = await all('select endpoint, cles from bulle_push where membre_id = $1', [membre.id]);
+      let n = 0;
+      for (const s of subs) {
+        try { await push({ endpoint: s.endpoint, keys: s.cles }, JSON.stringify({ titre, texte, onglet, type })); n++; }
+        catch (e) { if (e.statusCode === 404 || e.statusCode === 410) await q('delete from bulle_push where endpoint = $1', [s.endpoint]); }
+      }
+      return n;
+    } catch { return 0; }
+  }
+  const prevenir = (moi, type, titre, texte, onglet) => autre(moi).then(lui => notifier(lui, type, titre, texte, onglet)).catch(() => 0);
 
   return {
     pool,
@@ -101,7 +127,7 @@ export function createDb(url, { now = () => Date.now() } = {}) {
         let d = jours.has(j) ? j : veille(j);
         while (jours.has(d)) { serie++; d = veille(d); }
       }
-      const hasard = await one('select id, jour::text, titre, photo from bulle_souvenirs where couple_id = $1 order by random() limit 1', [c.id]);
+      const hasard = await one("select id, titre, genre from bulle_avoir where couple_id = $1 and statut = 'a_voir' order by random() limit 1", [c.id]);
       return {
         jour: j,
         couple: { code: c.code, nom: c.nom, depuis: c.depuis, retrouvailles: c.retrouvailles },
@@ -118,7 +144,10 @@ export function createDb(url, { now = () => Date.now() } = {}) {
     },
     async repondre(moi, { texte }) {
       texte = txt(texte, 1000); if (!texte) throw new Refus('Écris quelque chose 🙂');
+      const neuf = !(await one('select 1 from bulle_reponses where membre_id = $1 and jour = $2', [moi.id, today()]));
       await q('insert into bulle_reponses (membre_id, jour, texte) values ($1, $2, $3) on conflict (membre_id, jour) do update set texte = excluded.texte', [moi.id, today(), texte]);
+      if (neuf) { const lui = await autre(moi), sienne = lui && await one('select 1 from bulle_reponses where membre_id = $1 and jour = $2', [lui.id, today()]);
+        await notifier(lui, 'question', `${moi.emoji} ${moi.nom} a répondu`, sienne ? 'Sa réponse à la question du jour est visible.' : 'Réponds à ton tour pour découvrir sa réponse.'); }
       return true;
     },
     async historique(moi) {   // les questions passées, avec les deux réponses
@@ -141,7 +170,9 @@ export function createDb(url, { now = () => Date.now() } = {}) {
     },
     async mot(moi, { texte, ouvrir_le }) {
       texte = txt(texte, 1000); if (!texte) throw new Refus('Le mot est vide');
-      await q('insert into bulle_mots (couple_id, auteur_id, texte, ouvrir_le) values ($1, $2, $3, $4)', [moi.couple_id, moi.id, texte, okJour(ouvrir_le)]);
+      const ouv = okJour(ouvrir_le) && okJour(ouvrir_le) > today() ? okJour(ouvrir_le) : null;
+      await q('insert into bulle_mots (couple_id, auteur_id, texte, ouvrir_le) values ($1, $2, $3, $4)', [moi.couple_id, moi.id, texte, ouv]);
+      await prevenir(moi, 'mot', `💌 Un petit mot de ${moi.nom}`, ouv ? `Il est scellé jusqu’au ${new Date(ouv + 'T12:00:00Z').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}.` : 'Viens le lire !');
       return true;
     },
     async reglages(moi, { nom, depuis, retrouvailles, emoji }) {
@@ -173,6 +204,8 @@ export function createDb(url, { now = () => Date.now() } = {}) {
       const essais = [...r.essais, essai], gagne = essai === mot, fini = gagne || essais.length >= 6;
       await q(`insert into bulle_wordle (membre_id, jour, essais, fini, gagne) values ($1, $2, $3, $4, $5)
         on conflict (membre_id, jour) do update set essais = $3, fini = $4, gagne = $5`, [moi.id, j, essais, fini, gagne]);
+      if (fini) { const lui = await autre(moi), s = lui && await one('select fini from bulle_wordle where membre_id = $1 and jour = $2', [lui.id, j]);
+        if (lui && !s?.fini) await notifier(lui, 'jeux', `🟩 ${moi.nom} a fini le mot du jour`, gagne ? `Trouvé en ${essais.length} essai${essais.length > 1 ? 's' : ''}. À toi !` : 'Pas trouvé… À toi de faire mieux !', 'jeux'); }
       return this.wordle(moi);
     },
 
@@ -203,6 +236,7 @@ export function createDb(url, { now = () => Date.now() } = {}) {
       titre = txt(titre, 150); artiste = txt(artiste, 150); if (!titre || !artiste) throw new Refus('Morceau incomplet');
       const p = /^https:\/\/[a-z0-9.-]*dzcdn\.net\//.test(String(pochette)) ? String(pochette).slice(0, 300) : '';
       await q('insert into bulle_blind (couple_id, auteur_id, deezer_id, titre, artiste, pochette, indice) values ($1, $2, $3, $4, $5, $6, $7)', [moi.couple_id, moi.id, deezer_id, titre, artiste, p, txt(indice, 120)]);
+      await prevenir(moi, 'jeux', `🎧 ${moi.nom} t’envoie un blind test`, 'Devine le morceau en 3 essais.', 'jeux');
       return true;
     },
     async blindListe(moi) {
@@ -260,12 +294,108 @@ export function createDb(url, { now = () => Date.now() } = {}) {
     async photoAutorisee(moi, nom) { return !!(await one('select 1 from bulle_souvenirs where couple_id = $1 and photo = $2', [moi.couple_id, nom])); },
 
     // ---------- Scores & jeux à faire ----------
+    // ---------- À voir ensemble ----------
+    async avoirListe(moi) {
+      const lui = await autre(moi);
+      const rows = await all(`select a.*, a.jour::text as jour, a.vu_le::text as vu_le, a.auteur_id = $2 as de_moi,
+          n1.note as ma_note, n1.avis as mon_avis, n2.note as sa_note, n2.avis as son_avis
+        from bulle_avoir a left join bulle_avoir_note n1 on n1.item_id = a.id and n1.membre_id = $2
+        left join bulle_avoir_note n2 on n2.item_id = a.id and n2.membre_id = $3
+        where a.couple_id = $1 order by a.created_at desc limit 500`, [moi.couple_id, moi.id, lui?.id || moi.id]);
+      return rows.map(a => ({ id: a.id, titre: a.titre, genre: a.genre, lien: a.lien, statut: a.statut, jour: a.jour, vu_le: a.vu_le, de_moi: a.de_moi,
+        ma_note: a.ma_note, mon_avis: a.mon_avis,
+        // la note de l'autre reste cachée tant qu'on n'a pas noté soi-même
+        sa_note: a.ma_note != null ? a.sa_note : (a.sa_note != null ? '🔒' : null), son_avis: a.ma_note != null ? a.son_avis : null }));
+    },
+    async avoirAjouter(moi, { titre, genre, lien }) {
+      titre = txt(titre, 120); if (!titre) throw new Refus('Un titre ?');
+      genre = GENRES.includes(genre) ? genre : 'autre'; lien = txt(lien, 500);
+      if (lien && !/^https:\/\/[^\s<>"']+$/.test(lien)) throw new Refus('Le lien doit commencer par https://');
+      const r = await one('insert into bulle_avoir (couple_id, auteur_id, titre, genre, lien, jour) values ($1, $2, $3, $4, $5, $6) returning id', [moi.couple_id, moi.id, titre, genre, lien, today()]);
+      await prevenir(moi, 'avoir', `🍿 ${moi.nom} a ajouté « ${titre} »`, 'À voir ensemble.', 'avoir');
+      return r.id;
+    },
+    async avoirStatut(moi, { id, statut }) {
+      if (!['a_voir', 'en_cours', 'vu'].includes(statut)) throw new Refus('Statut inconnu');
+      const r = await one('update bulle_avoir set statut = $3, vu_le = case when $3 = \'vu\' then coalesce(vu_le, $4::date) else null end where id = $1 and couple_id = $2 returning id', [id, moi.couple_id, statut, today()]);
+      if (!r) throw new Refus('Introuvable');
+      return true;
+    },
+    async avoirNoter(moi, { id, note, avis }) {
+      note = Math.round(+note); if (!(note >= 1 && note <= 5)) throw new Refus('Une note de 1 à 5');
+      const a = await one('select * from bulle_avoir where id = $1 and couple_id = $2', [id, moi.couple_id]);
+      if (!a) throw new Refus('Introuvable');
+      const neuf = !(await one('select 1 from bulle_avoir_note where item_id = $1 and membre_id = $2', [id, moi.id]));
+      await q(`insert into bulle_avoir_note (item_id, membre_id, note, avis, jour) values ($1, $2, $3, $4, $5)
+        on conflict (item_id, membre_id) do update set note = $3, avis = $4`, [id, moi.id, note, txt(avis, 300), today()]);
+      if (a.statut !== 'vu') await q("update bulle_avoir set statut = 'vu', vu_le = $2 where id = $1", [id, today()]);
+      if (neuf) await prevenir(moi, 'avoir', `⭐ ${moi.nom} a noté « ${a.titre} »`, 'Note à ton tour pour voir sa note.', 'avoir');
+      return true;
+    },
+    async avoirSupprimer(moi, { id }) {
+      const r = await one('delete from bulle_avoir where id = $1 and couple_id = $2 and auteur_id = $3 returning id', [id, moi.couple_id, moi.id]);
+      if (!r) throw new Refus('Seul celui ou celle qui l’a ajouté peut le retirer');
+      return true;
+    },
+
+    // ---------- Notifications ----------
+    async cleVapid(gen) {   // clés du serveur, créées une fois et gardées en base
+      let pub = await one("select valeur from bulle_cles where nom = 'vapid_public'"), priv = await one("select valeur from bulle_cles where nom = 'vapid_prive'");
+      if (!pub || !priv) {
+        if (!gen) return null;
+        const k = gen();
+        await q("insert into bulle_cles values ('vapid_public', $1), ('vapid_prive', $2) on conflict (nom) do update set valeur = excluded.valeur", [k.publicKey, k.privateKey]);
+        return { publicKey: k.publicKey, privateKey: k.privateKey };
+      }
+      return { publicKey: pub.valeur, privateKey: priv.valeur };
+    },
+    async notifsReglages(moi) {
+      const n = await one('select count(*)::int as n from bulle_push where membre_id = $1', [moi.id]);
+      return { types: Object.entries(NOTIFS).map(([k, v]) => ({ cle: k, nom: v.nom, actif: prefs(moi)[k] })), appareils: n.n };
+    },
+    async notifsChanger(moi, { cle, actif }) {
+      if (!NOTIFS[cle]) throw new Refus('Réglage inconnu');
+      await q("update bulle_membres set notifs = notifs || jsonb_build_object($2::text, $3::boolean) where id = $1", [moi.id, cle, !!actif]);
+      return true;
+    },
+    async pushAbonner(moi, { abonnement }) {
+      const a = abonnement || {}, ep = String(a.endpoint || '');
+      if (!/^https:\/\/[^\s]+$/.test(ep) || ep.length > 1000 || !a.keys?.p256dh || !a.keys?.auth) throw new Refus('Abonnement illisible');
+      await q('insert into bulle_push (endpoint, membre_id, cles) values ($1, $2, $3) on conflict (endpoint) do update set membre_id = $2, cles = $3',
+        [ep, moi.id, JSON.stringify({ p256dh: String(a.keys.p256dh).slice(0, 200), auth: String(a.keys.auth).slice(0, 100) })]);
+      return true;
+    },
+    async pushDesabonner(moi, { endpoint }) { await q('delete from bulle_push where endpoint = $1 and membre_id = $2', [String(endpoint || ''), moi.id]); return true; },
+    async pushTest(moi) {
+      const n = await notifier({ ...moi, notifs: {} }, 'question', '⚜ Pour nous', 'Les notifications marchent sur cet appareil !');
+      if (!n) throw new Refus('Aucun appareil abonné : active d’abord les notifications');
+      return n;
+    },
+    // Appelé chaque minute par le serveur : rappel du soir et mots scellés qui s'ouvrent
+    async tachesDuJour(heure) {   // heure = 'HH:MM' à Paris
+      const j = today(), envoyes = [];
+      const fait = async (m, quoi) => !!(await one('insert into bulle_push_fait values ($1, $2, $3) on conflict do nothing returning 1', [m.id, quoi, j]));
+      const membres = await all('select * from bulle_membres');
+      if (heure >= '20:30') for (const m of membres) {
+        if (await one('select 1 from bulle_reponses where membre_id = $1 and jour = $2', [m.id, j])) continue;
+        if (!prefs(m).rappel || !(await fait(m, 'rappel'))) continue;
+        const lui = membres.find(x => x.couple_id === m.couple_id && x.id !== m.id);
+        const sienne = lui && await one('select 1 from bulle_reponses where membre_id = $1 and jour = $2', [lui.id, j]);
+        await notifier(m, 'rappel', '❓ La question du jour t’attend', sienne ? `${lui.nom} a déjà répondu : réponds pour voir sa réponse.` : questionDuJour(j)); envoyes.push(['rappel', m.nom]);
+      }
+      if (heure >= '09:00') for (const m of membres) {
+        const r = await one('select count(*)::int as n from bulle_mots where couple_id = $1 and auteur_id <> $2 and ouvrir_le = $3', [m.couple_id, m.id, j]);
+        if (r.n && prefs(m).mot && await fait(m, 'mot_scelle')) { await notifier(m, 'mot', '💌 Un mot scellé s’ouvre aujourd’hui', 'Viens le lire !'); envoyes.push(['mot_scelle', m.nom]); }
+      }
+      return envoyes;
+    },
+
     // ---------- Journal : ce qu'on a fait, jour par jour (30 jours par page, du plus récent au plus ancien) ----------
     async journal(moi, { avant } = {}) {
       const lui = await autre(moi), ids = [moi.id, lui?.id].filter(Boolean), tz = process.env.BULLE_TZ || 'Europe/Paris';
       const fin = okJour(avant) || today(), debut = (() => { let d = fin; for (let i = 0; i < 29; i++) d = veille(d); return d; })();
       const qui = id => id === moi.id ? 'moi' : 'lui', J = {};
-      const jour = d => (J[d] ||= { jour: d, question: {}, humeurs: {}, wordle: {}, quiz: {}, blind: [], mots: {}, souvenirs: [] });
+      const jour = d => (J[d] ||= { jour: d, question: {}, humeurs: {}, wordle: {}, quiz: {}, blind: [], mots: {}, avoir: [] });
       const entre = 'between $2 and $3', a = [ids, debut, fin];
       for (const r of await all(`select jour::text, membre_id from bulle_reponses where membre_id = any($1) and jour ${entre}`, a)) jour(r.jour).question[qui(r.membre_id)] = true;
       for (const r of await all(`select jour::text, membre_id, emoji from bulle_humeurs where membre_id = any($1) and jour ${entre}`, a)) jour(r.jour).humeurs[qui(r.membre_id)] = r.emoji;
@@ -281,8 +411,12 @@ export function createDb(url, { now = () => Date.now() } = {}) {
         jour(r.jour).blind.push({ qui: qui(r.membre_id), trouve: r.trouve, nb: r.nb, titre: r.titre, artiste: r.artiste });
       for (const r of await all(`select (created_at at time zone '${tz.replace(/'/g, '')}')::date::text as jour, auteur_id, count(*)::int as n from bulle_mots where couple_id = $4 and (created_at at time zone '${tz.replace(/'/g, '')}')::date ${entre} and auteur_id = any($1) group by 1, 2`, [...a, moi.couple_id]))
         jour(r.jour).mots[qui(r.auteur_id)] = r.n;
-      for (const r of await all(`select jour::text, titre, photo is not null as photo from bulle_souvenirs where couple_id = $4 and jour ${entre} and auteur_id = any($1) order by created_at`, [...a, moi.couple_id]))
-        jour(r.jour).souvenirs.push({ titre: r.titre, photo: r.photo });
+      for (const r of await all(`select jour::text, titre, genre, auteur_id from bulle_avoir where couple_id = $4 and jour ${entre} and auteur_id = any($1) order by created_at`, [...a, moi.couple_id]))
+        jour(r.jour).avoir.push({ quoi: 'ajout', qui: qui(r.auteur_id), titre: r.titre, genre: r.genre });
+      for (const r of await all(`select n.jour::text, n.membre_id, n.note, a.titre, a.genre, a.id from bulle_avoir_note n join bulle_avoir a on a.id = n.item_id where n.membre_id = any($1) and n.jour ${entre}`, a)) {
+        const mien = await one('select 1 from bulle_avoir_note where item_id = $1 and membre_id = $2', [r.id, moi.id]);
+        jour(r.jour).avoir.push({ quoi: 'note', qui: qui(r.membre_id), titre: r.titre, genre: r.genre, note: r.membre_id === moi.id || mien ? r.note : null });
+      }
       const plusAncien = await one(`select least((select min(jour) from bulle_reponses where membre_id = any($1)), (select min(jour) from bulle_wordle where membre_id = any($1)), (select min(jour) from bulle_culture where membre_id = any($1)))::text as d`, [ids]);
       return { jours: Object.values(J).sort((x, y) => x.jour < y.jour ? 1 : -1), suite: plusAncien?.d && plusAncien.d < debut ? veille(debut) : null };
     },
@@ -314,12 +448,16 @@ export function createDb(url, { now = () => Date.now() } = {}) {
       const deux = new Set(R.filter(r => r.n === 2).map(r => r.jour)); let meilleure = 0, courante = 0, n = 0, prev = null;
       for (const d of [...deux].sort()) { n = prev && veille(d) === prev ? n + 1 : 1; meilleure = Math.max(meilleure, n); prev = d; }
       for (let d = deux.has(j) ? j : veille(j); deux.has(d); d = veille(d)) courante++;
-      const s = await one('select count(*)::int as n, count(photo)::int as photos, count(nullif(lien, \'\'))::int as videos from bulle_souvenirs where couple_id = $1', [moi.couple_id]);
+      const av = await one(`select count(*) filter (where statut = 'vu')::int as vus, count(*) filter (where statut <> 'vu')::int as a_voir,
+          (select count(*) from bulle_avoir a2 where a2.couple_id = $1 and (select count(distinct membre_id) from bulle_avoir_note n where n.item_id = a2.id) = 2)::int as notes_deux,
+          (select count(*) from bulle_avoir a3 where a3.couple_id = $1 and (select count(distinct note) from bulle_avoir_note n where n.item_id = a3.id) = 1 and (select count(*) from bulle_avoir_note n where n.item_id = a3.id) = 2)::int as accords
+        from bulle_avoir where couple_id = $1`, [moi.couple_id]);
+      for (const r of await all('select n.membre_id, round(avg(n.note), 1)::float as m from bulle_avoir_note n join bulle_avoir a on a.id = n.item_id where a.couple_id = $1 group by 1', [moi.couple_id])) if (ids.includes(r.membre_id)) P[qui(r.membre_id)].noteMoyenne = r.m;
       // 14 derniers jours du mot du jour, pour le petit graphique
       const recents = []; for (let d = j, i = 0; i < 14; i++, d = veille(d)) recents.unshift({ jour: d });
       for (const r of W) { const x = recents.find(e => e.jour === r.jour); if (x && !(r.jour === j && !W.some(w => w.jour === j && w.membre_id === moi.id))) x[qui(r.membre_id)] = r.gagne ? r.nb : 7; }
       return { depuis: c.depuis, ensemble: c.depuis ? Math.floor((Date.parse(j) - Date.parse(c.depuis)) / 864e5) : null,
-        serie: courante, meilleureSerie: meilleure, joursEnsemble: deux.size, souvenirs: s, perso: P, duels: D, recents };
+        serie: courante, meilleureSerie: meilleure, joursEnsemble: deux.size, avoir: av, perso: P, duels: D, recents };
     },
 
     async jeuxEnAttente(moi) {

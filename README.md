@@ -8,9 +8,10 @@ En ligne sur **https://zedtk.com/miz/**, sur le VPS de zedtk.com (même PostgreS
 - **Entrée** : deux comptes, **Yvan** (paladin elfe de la nuit) et **Céline** (druide guérisseuse elfe de la nuit) ; chacun choisit son code secret à 4 chiffres à sa première entrée.
 - **Aujourd’hui** : question du jour (la réponse de l’autre reste cachée tant qu’on n’a pas répondu), série de jours, météo du cœur, petits mots (scellés jusqu’à une date si on veut), compte à rebours des retrouvailles, un souvenir au hasard.
 - **Jeux** : le mot du jour (Wordle commun), le quiz du jour (2 questions parmi plus de 1 000, culture générale et geek), le blind test (extraits Deezer de 30 s, 3 essais), tableau des scores.
-- **Souvenirs** : frise par année, avec photo (réduite à 1280 px en WebP sur le téléphone, ≈ 120 Ko), lieu, texte et lien vers une vidéo hébergée ailleurs (Google Photos, YouTube non répertoriée…).
+- **À voir** : films, séries, animés, jeux et livres à partager (à voir, en cours, vu). Chacun note sur 5 avec un avis ; la note de l’autre reste cachée tant qu’on n’a pas noté. L’accueil en pioche un au hasard (« Et ce soir ? »).
+- **Notifications sur téléphone** : réponse à la question du jour, petit mot (et mot scellé qui s’ouvre), blind test reçu, score au mot du jour, ajouts et notes « À voir », rappel du soir à 20 h 30. Chacun les active dans l’onglet Nous et choisit lesquelles. Android : direct dans Chrome ; iPhone (iOS 16.4+) : d’abord « Partager → Sur l’écran d’accueil ».
 - **Journal** : l’aperçu (séries, duels au mot du jour et au quiz, les 14 derniers mots du jour, fiche de chacun) et l’historique jour par jour (questions, scores, blind tests, petits mots, souvenirs, humeurs), 30 jours à la fois.
-- **Nous** : calendrier des humeurs, réglages, historique des questions, place prise par les photos (limite de 1 Go).
+- **Nous** : calendrier des humeurs, réglages, historique des questions, réglages des notifications.
 
 ## Déploiement
 
@@ -31,7 +32,7 @@ En ligne sur **https://zedtk.com/miz/**, sur le VPS de zedtk.com (même PostgreS
 | Site | `/var/www/zedtk/miz/` |
 | Serveur | `/srv/miz-server/`, service `miz`, port 3300 en local · messages : `sudo journalctl -u miz -f` |
 | Base | `miz` (identifiants dans `/etc/miz/env`), tables `bulle_*` |
-| Photos | `/var/lib/miz/photos` · limite : `QUOTA_PHOTOS_MO` dans `/etc/miz/env` |
+| Notifications | clés VAPID créées au premier démarrage et gardées en base (`bulle_cles`) · état : https://zedtk.com/miz/api/etat |
 | Sauvegardes | `/var/backups/miz` (base + photos, chaque nuit, 7 jours) |
 | Fuseau du « jour » | `BULLE_TZ` dans `/etc/miz/env` (Europe/Paris) |
 
@@ -39,7 +40,8 @@ En ligne sur **https://zedtk.com/miz/**, sur le VPS de zedtk.com (même PostgreS
 
 ```
 index.html, css/app.css, src/app.js, src/api.js   le site (JS natif, sans build)
-server/server.js        HTTP : POST /api/<fonction>, photos, recherche et extraits Deezer
+sw.js, manifest.webmanifest, icons/                notifications et installation sur l’écran d’accueil
+server/server.js        HTTP : POST /api/<fonction>, recherche et extraits Deezer, notifications, rappels programmés
 server/db.js            toutes les règles (qui voit quoi, quand)
 server/contenu.js       questions du jour, mots du Wordle, quiz du jour, couleurs, comparaison souple
 server/questions/       banque du quiz (un .txt par catégorie, CC BY-SA 4.0) → node tools/questions.mjs → questions.gen.js

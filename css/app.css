@@ -271,3 +271,26 @@ input[type=date], input[type=datetime-local] { color-scheme: dark; }
 .jour-journal li { padding: 6px 10px; background: rgba(0,0,0,.3); border-radius: 3px; border-left: 2px solid #6b5434; }
 .duo-hum { font-size: 20px; letter-spacing: 2px; }
 #tabs button { font-size: 10px; }
+
+/* À voir ensemble */
+.choix-genre { display: flex; flex-wrap: wrap; gap: 6px; }
+.choix-genre label { margin: 0; font-weight: 600; }
+.choix-genre input { position: absolute; opacity: 0; pointer-events: none; }
+.choix-genre span { display: inline-block; padding: 8px 12px; border-radius: 4px; border: 1px solid #4a3b2c; background: rgba(0,0,0,.35); cursor: pointer; }
+.choix-genre input:checked + span { border-color: var(--or); background: rgba(201,162,74,.18); color: var(--or-clair); }
+.avoir a { word-break: break-all; }
+.notes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.notes > div { background: rgba(0,0,0,.3); border: 1px solid #3b3026; border-radius: 4px; padding: 8px 10px; min-width: 0; }
+.notes .doux { display: block; font-size: 12px; }
+.notes p { font-size: 14px; margin-top: 4px; }
+.notes .accord { grid-column: 1 / -1; text-align: center; background: none; border: 0; padding: 0; color: var(--or-clair); }
+.etoiles { color: var(--or-clair); letter-spacing: 1px; }
+.actions-avoir { flex-wrap: wrap; margin-top: 12px; }
+.actions-avoir button { min-height: 40px; padding: 8px 14px; font-size: 14px; }
+.etoiles-choix { display: flex; gap: 6px; justify-content: center; }
+.etoiles-choix button { background: none; border: 0; box-shadow: none; font-size: 34px; color: #4a3b2c; padding: 0 4px; text-shadow: none; }
+.etoiles-choix button.on { color: var(--or-clair); text-shadow: 0 0 10px rgba(201,162,74,.5); }
+
+/* Notifications */
+.interrupteur { display: flex; gap: 10px; align-items: center; font-weight: 500; font-size: 15px; margin: 0; cursor: pointer; }
+.interrupteur input { width: 22px; height: 22px; min-height: 0; accent-color: var(--or); flex: none; }

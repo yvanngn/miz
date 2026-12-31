@@ -1,20 +1,14 @@
 // Pour nous — serveur (Node.js + PostgreSQL). Nginx transmet /miz/api/ ici (port 3300 sur le VPS, 3001 par défaut en local).
 //   POST /api/<fonction>   corps JSON, en-tête Authorization: Bearer <jeton>   → { ok, data | error }
-//   GET  /api/photo/<nom>?t=<jeton>          photo d'un souvenir (seulement pour les membres de la bulle)
 //   GET  /api/deezer/search?q=…&t=<jeton>    recherche de morceaux (pour créer un blind test)
 //   GET  /api/deezer/ecoute/<id>?t=<jeton>   extrait frais d'un blind test (les liens Deezer expirent)
 import http from 'node:http';
-import { randomBytes } from 'node:crypto';
-import { mkdirSync, writeFileSync, createReadStream, existsSync, unlinkSync } from 'node:fs';
-import { join } from 'node:path';
 import { createDb, Refus } from './db.js';
 
 const PORT = +(process.env.PORT || 3001), HOST = process.env.HOST || '127.0.0.1';
-const PHOTOS = process.env.PHOTOS_DIR || './photos';
-const LIBRE = new Set(['creer', 'rejoindre', 'profils', 'entrer']);   // possibles sans être connecté
+const LIBRE = new Set(['creer', 'rejoindre', 'profils', 'entrer', 'push_cle']);   // possibles sans être connecté
 
-export function createServer({ db, photos = PHOTOS, fetchFn = fetch, log = console.log }) {
-  mkdirSync(photos, { recursive: true });
+export function createServer({ db, fetchFn = fetch, log = console.log, vapidPublic = null }) {
   const FN = {
     profils: () => db.profils(),
     entrer: (m, a) => db.entrer(a),
@@ -37,28 +31,21 @@ export function createServer({ db, photos = PHOTOS, fetchFn = fetch, log = conso
     scores: m => db.scores(m),
     journal: (m, a) => db.journal(m, a),
     bilan: m => db.bilan(m),
-    souvenirs: m => db.souvenirs(m),
-    stockage: m => db.stockage(m),
-    souvenir_creer: async (m, a) => {
-      let photo = null, taille = 0;
-      const d = /^data:image\/(jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(a.photo_data || ''));
-      if (a.photo_data && !d) throw new Refus('Photo illisible');
-      if (d) {
-        const buf = Buffer.from(d[2], 'base64');
-        if (buf.length > 2e6) throw new Refus('Photo trop lourde');
-        const st = await db.stockage(m);
-        if (st.utilise + buf.length > st.quota) throw new Refus('Plus de place pour les photos : supprime-en ou ajoute un lien à la place');
-        photo = randomBytes(12).toString('hex') + (d[1] === 'webp' ? '.webp' : '.jpg');
-        writeFileSync(join(photos, photo), buf); taille = buf.length;
-      }
-      try { return await db.souvenirCreer(m, { ...a, photo, taille }); }
-      catch (e) { if (photo) unlinkSync(join(photos, photo)); throw e; }
-    },
-    souvenir_supprimer: async (m, a) => { const p = await db.souvenirSupprimer(m, a); if (p && existsSync(join(photos, p))) unlinkSync(join(photos, p)); return true; },
+    avoir_liste: m => db.avoirListe(m),
+    avoir_ajouter: (m, a) => db.avoirAjouter(m, a),
+    avoir_statut: (m, a) => db.avoirStatut(m, a),
+    avoir_noter: (m, a) => db.avoirNoter(m, a),
+    avoir_supprimer: (m, a) => db.avoirSupprimer(m, a),
+    notifs: m => db.notifsReglages(m),
+    notifs_changer: (m, a) => db.notifsChanger(m, a),
+    push_cle: () => vapidPublic,
+    push_abonner: (m, a) => db.pushAbonner(m, a),
+    push_desabonner: (m, a) => db.pushDesabonner(m, a),
+    push_test: m => db.pushTest(m),
   };
 
   const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
-  async function lireCorps(req, max = 6e6) {
+  async function lireCorps(req, max = 2e5) {
     let n = 0; const parts = [];
     for await (const c of req) { n += c.length; if (n > max) throw new Refus('Envoi trop lourd'); parts.push(c); }
     try { return JSON.parse(Buffer.concat(parts).toString('utf8') || '{}'); } catch { throw new Refus('Requête illisible'); }
@@ -76,15 +63,11 @@ export function createServer({ db, photos = PHOTOS, fetchFn = fetch, log = conso
         if (!LIBRE.has(fn) && !moi) return json(res, 401, { ok: false, error: 'Connexion requise' });
         return json(res, 200, { ok: true, data: await f(moi, await lireCorps(req)) });
       }
+      if (req.method === 'GET' && p === '/api/etat') return json(res, 200, { ok: true, data: { push: !!vapidPublic } });   // public : le serveur répond-il, les notifications sont-elles prêtes ?
       if (req.method === 'GET' && p.startsWith('/api/')) {
         const moi = await db.qui(token);
         if (!moi) return json(res, 401, { ok: false, error: 'Connexion requise' });
         let m;
-        if ((m = /^\/api\/photo\/([a-f0-9]{24}\.(?:jpg|webp))$/.exec(p))) {
-          if (!(await db.photoAutorisee(moi, m[1])) || !existsSync(join(photos, m[1]))) return json(res, 404, { ok: false, error: 'Photo introuvable' });
-          res.writeHead(200, { 'content-type': m[1].endsWith('.webp') ? 'image/webp' : 'image/jpeg', 'cache-control': 'private, max-age=31536000, immutable' });
-          return createReadStream(join(photos, m[1])).pipe(res);
-        }
         if (p === '/api/deezer/search') {
           const qq = String(url.searchParams.get('q') || '').slice(0, 100);
           if (!qq.trim()) return json(res, 200, { ok: true, data: [] });
@@ -106,8 +89,26 @@ export function createServer({ db, photos = PHOTOS, fetchFn = fetch, log = conso
   return server;
 }
 
+// Notifications : web-push si le module est là ; clés VAPID créées au premier démarrage et gardées en base
+async function preparerPush(db) {
+  let webpush;
+  try { webpush = (await import('web-push')).default; } catch { console.log('web-push absent : pas de notifications'); return { push: null, cle: null }; }
+  const k = await db.cleVapid(() => webpush.generateVAPIDKeys());
+  webpush.setVapidDetails('https://zedtk.com/miz/', k.publicKey, k.privateKey);
+  return { push: (sub, contenu) => webpush.sendNotification(sub, contenu, { TTL: 12 * 3600 }), cle: k.publicKey };
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const db = createDb(process.env.DATABASE_URL);
-  await db.migrate();
-  createServer({ db }).listen(PORT, HOST, () => console.log(`Pour nous : http://${HOST}:${PORT}`));
+  const pool = new (await import('pg')).default.Pool({ connectionString: process.env.DATABASE_URL, max: 10 });
+  const base = createDb(pool);
+  await base.migrate();
+  const { push, cle } = await preparerPush(base);
+  const db = createDb(pool, { push });
+  // Chaque minute : rappel du soir et mots scellés du jour (heure de Paris)
+  const tz = process.env.BULLE_TZ || 'Europe/Paris';
+  setInterval(() => {
+    const h = new Intl.DateTimeFormat('fr-FR', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+    db.tachesDuJour(h).catch(e => console.log('tâches', e.message));
+  }, 60000);
+  createServer({ db, vapidPublic: cle }).listen(PORT, HOST, () => console.log(`Pour nous : http://${HOST}:${PORT}`));
 }

@@ -120,13 +120,49 @@ test('journal et bilan : ce qu’on a fait, jour par jour, et les duels', async 
   const auj = j.jours[0];
   assert.ok(auj.question.moi !== undefined || auj.wordle.moi || auj.quiz.moi || auj.mots.moi || auj.blind.length);
   const b = await db.bilan(A);
-  for (const k of ['serie', 'meilleureSerie', 'joursEnsemble', 'perso', 'duels', 'recents', 'souvenirs']) assert.ok(k in b, k);
+  for (const k of ['serie', 'meilleureSerie', 'joursEnsemble', 'perso', 'duels', 'recents', 'avoir']) assert.ok(k in b, k);
   assert.equal(b.recents.length, 14);
   assert.ok(b.perso.moi.parties >= 1 && b.perso.lui.parties >= 1);   // les deux ont joué au mot du jour
   const d = b.duels.wordle; assert.equal(d.moi + d.lui + d.egal >= 1, true);
   assert.ok(b.meilleureSerie >= 1);
   const jb = await db.journal(B);
   assert.ok(jb.jours.some(x => x.blind.some(y => y.qui === 'moi' && y.titre)));   // B a fini un blind test
+});
+
+test('à voir ensemble : ajout, note cachée tant qu’on n’a pas noté, accords', async () => {
+  const id = await db.avoirAjouter(A, { titre: 'Arcane', genre: 'serie' });
+  await assert.rejects(db.avoirAjouter(A, { titre: 'X', lien: 'http://pas-sur' }), /https/);
+  await db.avoirNoter(B, { id, note: 5, avis: 'Chef-d’œuvre' });
+  let x = (await db.avoirListe(A)).find(i => i.id === id);
+  assert.equal(x.sa_note, '🔒'); assert.equal(x.son_avis, null); assert.equal(x.statut, 'vu');
+  await db.avoirNoter(A, { id, note: 5 });
+  x = (await db.avoirListe(A)).find(i => i.id === id);
+  assert.equal(x.sa_note, 5); assert.equal(x.son_avis, 'Chef-d’œuvre');
+  await assert.rejects(db.avoirSupprimer(B, { id }), /ajouté/);
+  const b = await db.bilan(A); assert.equal(b.avoir.accords, 1); assert.equal(b.perso.lui.noteMoyenne, 5);
+  assert.ok((await db.journal(A)).jours.some(j => j.avoir.some(e => e.quoi === 'ajout' && e.titre === 'Arcane')));
+});
+
+test('notifications : envoi à l’autre, réglages, abonnement périmé, rappel du soir une seule fois', async () => {
+  const envois = [];
+  const fauxPush = async (sub, contenu) => { if (sub.endpoint.includes('perime')) throw Object.assign(new Error('gone'), { statusCode: 410 }); envois.push([sub.endpoint, JSON.parse(contenu)]); };
+  const dbp = createDb(db.pool, { now: () => horloge, push: fauxPush });
+  const k = { keys: { p256dh: 'x'.repeat(20), auth: 'y'.repeat(10) } };
+  await dbp.pushAbonner(B, { abonnement: { endpoint: 'https://push.example/b', ...k } });
+  await dbp.pushAbonner(B, { abonnement: { endpoint: 'https://push.example/perime', ...k } });
+  await dbp.blindCreer(A, { deezer_id: 9, titre: 'One More Time', artiste: 'Daft Punk' });
+  assert.equal(envois.length, 1); assert.match(envois[0][1].titre, /blind test/); assert.equal(envois[0][1].onglet, 'jeux');
+  assert.equal((await dbp.notifsReglages(B)).appareils, 1);   // l'abonnement périmé a été retiré
+  await dbp.notifsChanger(B, { cle: 'jeux', actif: false });
+  await dbp.blindCreer(A, { deezer_id: 10, titre: 'Aerodynamic', artiste: 'Daft Punk' });
+  assert.equal(envois.length, 1);   // coupé dans les réglages
+  await assert.rejects(dbp.pushTest(A), /Aucun appareil/);
+  // rappel du soir : B n'a pas répondu aujourd'hui
+  horloge += 5 * 86400000; envois.length = 0;
+  assert.deepEqual(await dbp.tachesDuJour('20:29'), []);
+  const r1 = await dbp.tachesDuJour('20:31'), r2 = await dbp.tachesDuJour('20:45');
+  assert.ok(r1.some(([q, n]) => q === 'rappel' && n === 'Lou')); assert.ok(!r2.some(([q, n]) => q === 'rappel' && n === 'Lou'));
+  assert.ok(envois.some(([, c]) => /question du jour/.test(c.titre)));
 });
 
 test('comptes par défaut : Yvan et Céline, code choisi à la première entrée', async () => {

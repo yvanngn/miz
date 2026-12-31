@@ -130,3 +130,42 @@ alter table bulle_souvenirs add column if not exists taille int not null default
 alter table bulle_souvenirs add column if not exists lien text not null default '';
 -- Journal : jour où un blind test a été terminé
 alter table bulle_blind_rep add column if not exists fini_jour date;
+
+-- « À voir ensemble » : films, séries, animés, jeux, livres à partager ; chacun note (cachée tant que l'autre n'a pas noté)
+create table if not exists bulle_avoir (
+  id uuid primary key default gen_random_uuid(),
+  couple_id uuid not null references bulle_couples(id) on delete cascade,
+  auteur_id uuid not null references bulle_membres(id) on delete cascade,
+  titre text not null,
+  genre text not null default 'film',
+  lien text not null default '',
+  statut text not null default 'a_voir',      -- a_voir | en_cours | vu
+  jour date not null,                         -- jour d'ajout
+  vu_le date,
+  created_at timestamptz not null default now()
+);
+create index if not exists bulle_avoir_couple on bulle_avoir(couple_id, created_at desc);
+create table if not exists bulle_avoir_note (
+  item_id uuid not null references bulle_avoir(id) on delete cascade,
+  membre_id uuid not null references bulle_membres(id) on delete cascade,
+  note int not null check (note between 1 and 5),
+  avis text not null default '',
+  jour date not null,
+  primary key (item_id, membre_id)
+);
+
+-- Notifications sur téléphone (Web Push) : clés du serveur, abonnements des appareils, réglages, envois déjà faits
+create table if not exists bulle_cles (nom text primary key, valeur text not null);
+create table if not exists bulle_push (
+  endpoint text primary key,
+  membre_id uuid not null references bulle_membres(id) on delete cascade,
+  cles jsonb not null,
+  created_at timestamptz not null default now()
+);
+alter table bulle_membres add column if not exists notifs jsonb not null default '{}';
+create table if not exists bulle_push_fait (
+  membre_id uuid not null references bulle_membres(id) on delete cascade,
+  quoi text not null,
+  jour date not null,
+  primary key (membre_id, quoi, jour)
+);

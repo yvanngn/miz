@@ -44,7 +44,7 @@ function aller(tab, sous) {
   S.tab = tab; S.sous = sous || null;
   $$('#tabs button').forEach(b => b.classList.toggle('actif', b.dataset.tab === tab));
   window.scrollTo(0, 0);
-  ({ jour: vueJour, jeux: vueJeux, journal: vueJournal, souvenirs: vueSouvenirs, nous: vueNous })[tab]();
+  ({ jour: vueJour, jeux: vueJeux, journal: vueJournal, avoir: vueAvoir, nous: vueNous })[tab]();
 }
 $$('#tabs button').forEach(b => b.onclick = () => aller(b.dataset.tab));
 const retour = (tab, txt = 'Retour') => `<button class="leger retour" data-retour="${tab}">← ${txt}</button>`;
@@ -112,9 +112,8 @@ async function vueJour() {
         : '<p class="doux">Aucun mot pour l’instant.</p>'}
     </section>
 
-    ${a.hasard ? `<section class="carte pile" id="hasard" style="cursor:pointer"><div class="etiquette">Il y a quelque temps…</div>
-      ${a.hasard.photo ? `<img class="apercu-photo" src="${urlAvecJeton('photo/' + a.hasard.photo)}" alt="">` : ''}
-      <h3>${e(a.hasard.titre)}</h3><p class="doux">${e(dateFr(a.hasard.jour, { day: 'numeric', month: 'long', year: 'numeric' }))}</p></section>` : ''}
+    ${a.hasard ? `<section class="carte pile" id="hasard" style="cursor:pointer"><div class="etiquette">Et ce soir ?</div>
+      <h3>${e(GENRES[a.hasard.genre]?.split(' ')[0] || '🍿')} ${e(a.hasard.titre)}</h3><p class="doux">Pioché dans votre liste « À voir ».</p></section>` : ''}
   </div>`;
 
   $('#partager')?.addEventListener('click', () => {
@@ -130,7 +129,7 @@ async function vueJour() {
   $$('[data-jeu]').forEach(b => b.onclick = () => aller('jeux', b.dataset.jeu));
   $('#ecrire').onclick = () => { $('#fmot').hidden = !$('#fmot').hidden; };
   $('#fmot').onsubmit = ev => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target)); essai(async () => { await api('mot', f); toast('Mot déposé 💌'); vueJour(); }); };
-  $('#hasard')?.addEventListener('click', () => aller('souvenirs'));
+  $('#hasard')?.addEventListener('click', () => aller('avoir'));
   if ($('#compte')) { clearInterval(S.chrono); S.chrono = setInterval(() => { const c = $('#compte'); if (!c) return clearInterval(S.chrono); const x = compteARebours(a.couple.retrouvailles); if (x) c.innerHTML = x; }, 1000); }
 }
 function vueJourModif(t) {
@@ -299,59 +298,55 @@ async function vueBlind(creation = false) {
   });
 }
 
-// ---------------------------------------------------------------- Souvenirs
-// Photo réduite sur le téléphone avant l'envoi : 1280 px, WebP (≈ 120 Ko), ou JPEG si le navigateur ne sait pas faire de WebP
-function reduirePhoto(fichier, max = 1280) {
-  return new Promise((ok, ko) => {
-    const img = new Image();
-    img.onload = () => {
-      const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
-      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(img.src);
-      const w = c.toDataURL('image/webp', 0.8);
-      ok(w.startsWith('data:image/webp') ? w : c.toDataURL('image/jpeg', 0.8));
-    };
-    img.onerror = () => ko(new Error('Photo illisible'));
-    img.src = URL.createObjectURL(fichier);
-  });
-}
-async function vueSouvenirs(creation = false) {
-  if (creation) {
-    let photo = null;
-    app.innerHTML = `<div class="pile apparait">${retour('souvenirs', 'Souvenirs')}<h2>Nouveau souvenir</h2>
-      <form id="fs" class="carte pile">
-        <label class="bouton contour" style="text-align:center;margin:0">📷 Ajouter une photo<input type="file" accept="image/*" id="fichier" hidden></label>
-        <img id="apercu" class="apercu-photo" hidden alt="">
-        <div><label>Titre</label><input name="titre" maxlength="80" required placeholder="Notre premier appel de 4 h"></div>
-        <div><label>Date</label><input type="date" name="jour" value="${jourLocal()}" required></div>
-        <div><label>Lieu (facultatif)</label><input name="lieu" maxlength="80"></div>
-        <div><label>Raconte (facultatif)</label><textarea name="texte" maxlength="2000"></textarea></div>
-        <div><label>Lien vers une vidéo (facultatif)</label><input name="lien" type="url" inputmode="url" placeholder="https://photos.app.goo.gl/…">
-          <p class="doux" style="margin-top:4px">Les vidéos restent sur Google Photos, YouTube (non répertoriée)… : colle ici le lien de partage.</p></div>
-        <button class="plein">Garder ce souvenir 💛</button></form></div>`;
+// ---------------------------------------------------------------- À voir ensemble
+const GENRES = { film: '🎬 Film', serie: '📺 Série', anime: '🍥 Animé', jeu: '🎮 Jeu', livre: '📚 Livre', autre: '✨ Autre' };
+const etoiles = n => n == null ? '' : '★'.repeat(n) + '☆'.repeat(5 - n);
+async function vueAvoir(ajout = false) {
+  const lui = S.acc?.lui, nomLui = e(lui?.nom || 'ta moitié');
+  if (ajout) {
+    app.innerHTML = `<div class="pile apparait">${retour('avoir', 'À voir')}<h2>Ajouter à la liste</h2>
+      <form id="fa" class="carte pile">
+        <div><label>Titre</label><input name="titre" maxlength="120" required placeholder="Arcane, Zelda, Le Seigneur des anneaux…"></div>
+        <div><label>C’est…</label><div class="choix-genre">${Object.entries(GENRES).map(([k, v], i) => `<label><input type="radio" name="genre" value="${k}" ${i ? '' : 'checked'}><span>${v}</span></label>`).join('')}</div></div>
+        <div><label>Lien (facultatif)</label><input name="lien" type="url" inputmode="url" placeholder="https://… (bande-annonce, page Netflix…)"></div>
+        <button class="plein">Ajouter 🍿</button></form></div>`;
     brancherRetour();
-    $('#fichier').onchange = ev => { const f = ev.target.files[0]; if (f) essai(async () => { photo = await reduirePhoto(f); $('#apercu').src = photo; $('#apercu').hidden = false; }); };
-    $('#fs').onsubmit = ev => {
-      ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target)); const b = $('button.plein', ev.target); b.disabled = true;
-      essai(async () => { await api('souvenir_creer', { ...f, photo_data: photo }); toast('Souvenir gardé 💛'); vueSouvenirs(); }).finally(() => { b.disabled = false; });
-    };
+    $('#fa').onsubmit = ev => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target)); essai(async () => { await api('avoir_ajouter', f); toast('Ajouté à la liste 🍿'); vueAvoir(); }); };
     return;
   }
-  const liste = await essai(() => api('souvenirs')); if (!liste || S.tab !== 'souvenirs') return;
-  let annee = null;
-  app.innerHTML = `<div class="pile apparait"><div class="ligne entre"><h1>Souvenirs</h1><button id="nouv">+ Ajouter</button></div>
-    ${liste.length ? `<div class="frise">${liste.map(s => {
-      const y = s.jour.slice(0, 4), entete = y !== annee ? `<div class="annee">${y}</div>` : ''; annee = y;
-      return `${entete}<article class="souvenir carte"><div class="doux">${e(dateFr(s.jour))}${s.lieu ? ' · 📍 ' + e(s.lieu) : ''}</div><h3>${e(s.titre)}</h3>
-        ${s.photo ? `<img loading="lazy" src="${urlAvecJeton('photo/' + s.photo)}" alt="">` : ''}${s.texte ? `<p style="margin-top:6px">${nl(s.texte)}</p>` : ''}
-        ${s.lien ? `<a class="bouton contour lien-video" href="${e(s.lien)}" target="_blank" rel="noopener">▶ Voir la vidéo</a>` : ''}
-        ${s.de_moi ? `<button class="leger" data-suppr="${s.id}" style="padding:6px 0;min-height:0;font-size:13px">Supprimer</button>` : ''}</article>`;
-    }).join('')}</div>` : `<div class="vide"><div class="ic">📸</div>Votre frise est vide. Ajoutez votre premier souvenir !</div>`}</div>`;
-  $('#nouv').onclick = () => vueSouvenirs(true);
-  $$('[data-suppr]').forEach(b => b.onclick = () => {
-    if (b.dataset.ok) return essai(async () => { await api('souvenir_supprimer', { id: b.dataset.suppr }); vueSouvenirs(); });
-    b.dataset.ok = 1; b.textContent = 'Appuie encore pour confirmer';
+  const liste = await essai(() => api('avoir_liste')); if (!liste || S.tab !== 'avoir') return;
+  const filtre = S.filtreAvoir || 'a_voir', groupes = { a_voir: 'À voir', en_cours: 'En cours', vu: 'Vu' };
+  const n = k => liste.filter(x => x.statut === k).length, vus = liste.filter(x => x.statut === filtre);
+  const carte = x => `<article class="carte avoir" data-id="${x.id}">
+    <div class="ligne entre"><span class="badge-cat" style="margin:0">${GENRES[x.genre] || GENRES.autre}</span><span class="doux">ajouté par ${x.de_moi ? 'toi' : nomLui}</span></div>
+    <h3 style="margin-top:8px">${e(x.titre)}</h3>
+    ${x.lien ? `<a class="doux" href="${e(x.lien)}" target="_blank" rel="noopener">↗ ${e(x.lien.replace(/^https:\/\/(www\.)?/, '').slice(0, 40))}</a>` : ''}
+    ${x.statut === 'vu' || x.ma_note != null || x.sa_note != null ? `<div class="notes">
+      <div><span class="doux">Toi</span><span class="etoiles">${x.ma_note != null ? etoiles(x.ma_note) : '–'}</span>${x.mon_avis ? `<p>${e(x.mon_avis)}</p>` : ''}</div>
+      <div><span class="doux">${nomLui}</span><span class="etoiles">${x.sa_note === '🔒' ? '🔒 note à ton tour' : x.sa_note != null ? etoiles(x.sa_note) : '–'}</span>${x.son_avis ? `<p>${e(x.son_avis)}</p>` : ''}</div>
+      ${x.ma_note != null && typeof x.sa_note === 'number' ? `<div class="accord">${x.ma_note === x.sa_note ? '💞 Même note !' : Math.abs(x.ma_note - x.sa_note) >= 3 ? '⚔️ Gros désaccord' : ''}</div>` : ''}</div>` : ''}
+    <div class="ligne actions-avoir">
+      ${x.statut !== 'en_cours' && x.statut !== 'vu' ? '<button class="contour" data-statut="en_cours">▶ On commence</button>' : ''}
+      <button data-noter>${x.ma_note != null ? '✏️ Ma note' : '⭐ Noter'}</button>
+      ${x.de_moi ? '<button class="leger" data-suppr>Retirer</button>' : ''}</div>
+    <form class="pile form-note" hidden><div class="etoiles-choix">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-n="${i}">★</button>`).join('')}</div>
+      <input name="avis" maxlength="300" placeholder="Ton avis en une phrase (facultatif)" value="${e(x.mon_avis || '')}"><button class="plein">Enregistrer ma note</button></form>
+  </article>`;
+  app.innerHTML = `<div class="pile apparait"><div class="ligne entre"><h1>À voir</h1><button id="nouv">+ Ajouter</button></div>
+    <div class="onglets-entree" style="grid-template-columns:repeat(3,1fr)">${Object.entries(groupes).map(([k, v]) => `<button data-f="${k}" class="${k === filtre ? 'actif' : ''}">${v} (${n(k)})</button>`).join('')}</div>
+    ${vus.length ? vus.map(carte).join('') : `<div class="vide"><div class="ic">🍿</div>${filtre === 'vu' ? 'Rien de vu pour l’instant. Notez ce que vous finissez !' : 'Ajoutez des films, séries, animés, jeux ou livres à partager.'}</div>`}
+  </div>`;
+  $('#nouv').onclick = () => vueAvoir(true);
+  $$('[data-f]').forEach(b => b.onclick = () => { S.filtreAvoir = b.dataset.f; vueAvoir(); });
+  $$('.avoir').forEach(c => {
+    const id = c.dataset.id, x = liste.find(i => i.id === id), form = $('.form-note', c); let note = x.ma_note || 0;
+    const peindre = () => $$('[data-n]', c).forEach(b => b.classList.toggle('on', +b.dataset.n <= note));
+    peindre();
+    $('[data-statut]', c)?.addEventListener('click', ev => essai(async () => { await api('avoir_statut', { id, statut: ev.target.dataset.statut }); toast('C’est parti !'); S.filtreAvoir = 'en_cours'; vueAvoir(); }));
+    $('[data-noter]', c).onclick = () => { form.hidden = !form.hidden; };
+    $$('[data-n]', c).forEach(b => b.onclick = () => { note = +b.dataset.n; peindre(); });
+    form.onsubmit = ev => { ev.preventDefault(); if (!note) return toast('Choisis une note'); essai(async () => { await api('avoir_noter', { id, note, avis: form.avis.value }); toast('Noté ⭐'); S.filtreAvoir = 'vu'; vueAvoir(); }); };
+    $('[data-suppr]', c)?.addEventListener('click', ev => { if (!ev.target.dataset.ok) { ev.target.dataset.ok = 1; ev.target.textContent = 'Sûr ?'; return; } essai(async () => { await api('avoir_supprimer', { id }); vueAvoir(); }); });
   });
 }
 
@@ -385,7 +380,7 @@ async function vueJournal(plus = false) {
     for (const x of d.blind) l.push(`🎧 ${x.qui === 'moi' ? 'Tu as' : nomLui + ' a'} ${x.trouve ? 'trouvé' : 'séché sur'} « ${e(x.titre)} » de ${e(x.artiste)}${x.trouve ? ` (${x.nb} essai${x.nb > 1 ? 's' : ''})` : ''}`);
     if (d.mots.moi) l.push(`💌 Tu as laissé ${d.mots.moi > 1 ? d.mots.moi + ' petits mots' : 'un petit mot'}`);
     if (d.mots.lui) l.push(`💌 ${nomLui} a laissé ${d.mots.lui > 1 ? d.mots.lui + ' petits mots' : 'un petit mot'}`);
-    for (const s of d.souvenirs) l.push(`📜 Souvenir : « ${e(s.titre)} »${s.photo ? ' 📷' : ''}`);
+    for (const x of d.avoir) l.push(x.quoi === 'ajout' ? `🍿 ${x.qui === 'moi' ? 'Tu as' : nomLui + ' a'} ajouté « ${e(x.titre)} » à la liste` : `⭐ ${x.qui === 'moi' ? 'Tu as' : nomLui + ' a'} noté « ${e(x.titre)} »${x.note ? ' ' + etoiles(x.note) : ''}`);
     return `<article class="carte jour-journal"><div class="ligne entre"><h3>${e(dateFr(d.jour, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>
       <span class="duo-hum">${h.moi ? e(h.moi) : ''}${h.lui ? e(h.lui) : ''}</span></div><ul>${l.map(x => `<li>${x}</li>`).join('')}</ul></article>`;
   };
@@ -393,7 +388,7 @@ async function vueJournal(plus = false) {
     <section class="carte rose"><div class="etiquette">Aperçu</div>
       <div class="compte" style="grid-template-columns:repeat(3,1fr)"><div><b>${b.serie}</b><span>jours de suite 🔥</span></div>
       <div><b>${b.meilleureSerie}</b><span>meilleure série</span></div><div><b>${b.joursEnsemble}</b><span>questions à deux</span></div></div>
-      <p class="doux" style="text-align:center;margin-top:8px">${b.ensemble != null ? `${b.ensemble} jours ensemble · ` : ''}${b.souvenirs.n} souvenir${b.souvenirs.n > 1 ? 's' : ''} · ${P.moi.mots + P.lui.mots} petit${P.moi.mots + P.lui.mots > 1 ? 's' : ''} mot${P.moi.mots + P.lui.mots > 1 ? 's' : ''}</p></section>
+      <p class="doux" style="text-align:center;margin-top:8px">${b.ensemble != null ? `${b.ensemble} jours ensemble · ` : ''}${b.avoir.vus} vu${b.avoir.vus > 1 ? 's' : ''} ensemble · ${P.moi.mots + P.lui.mots} petit${P.moi.mots + P.lui.mots > 1 ? 's' : ''} mot${P.moi.mots + P.lui.mots > 1 ? 's' : ''}</p></section>
 
     <section class="carte pile"><div class="etiquette">Duels</div>
       <div><h3>🟩 Mot du jour</h3>${barreDuel(b.duels.wordle, nomLui)}<p class="doux">Ce mois-ci : toi ${b.duels.wordleMois.moi} – ${b.duels.wordleMois.lui} ${nomLui}</p></div>
@@ -414,7 +409,9 @@ async function vueJournal(plus = false) {
       ${ligne('Quiz : réussite', p => pct(p.justes, p.questions))}
       ${ligne('Morceaux devinés', p => `${p.trouves}/${p.morceaux}`)}
       ${ligne('Questions du jour', p => p.reponses)}
-      ${ligne('Petits mots', p => p.mots)}</div></section>
+      ${ligne('Petits mots', p => p.mots)}
+      ${ligne('Note moyenne « À voir »', p => p.noteMoyenne != null ? String(p.noteMoyenne).replace('.', ',') + ' ★' : '–')}</div>
+      ${b.avoir.notes_deux ? `<p class="doux">🍿 ${b.avoir.notes_deux} titre${b.avoir.notes_deux > 1 ? 's' : ''} notés par vous deux, dont ${b.avoir.accords} avec la même note 💞 · ${b.avoir.a_voir} encore à voir</p>` : ''}</section>
 
     <h2 style="margin-top:22px">Historique</h2>
     ${S.journal.length ? S.journal.map(jour).join('') : '<div class="vide"><div class="ic">📖</div>Rien encore : répondez à la question du jour ou jouez au mot du jour, et ça s’affichera ici.</div>'}
@@ -430,7 +427,7 @@ async function vueJournal(plus = false) {
 async function vueNous() {
   const a = S.acc || await essai(chargerAccueil); if (!a) return;
   const mois = S.mois || a.jour.slice(0, 7);
-  const [hum, hist, st] = await Promise.all([essai(() => api('humeurs_mois', { mois })), essai(() => api('historique')), essai(() => api('stockage'))]);
+  const [hum, hist, notifsHtml] = await Promise.all([essai(() => api('humeurs_mois', { mois })), essai(() => api('historique')), blocNotifs()]);
   if (S.tab !== 'nous') return;
   const [y, m] = mois.split('-').map(Number), premier = (new Date(y, m - 1, 1).getDay() + 6) % 7, nb = new Date(y, m, 0).getDate();
   const cases = [];
@@ -458,14 +455,13 @@ async function vueNous() {
       <div class="doux">${e(dateFr(h.jour))}</div><b>${e(h.question)}</b>
       ${h.moi ? `<div class="bulle-rep"><div class="qui">${e(a.moi.emoji)} Toi</div>${nl(h.moi)}</div>` : ''}${h.lui ? `<div class="bulle-rep"><div class="qui">${e(a.lui?.emoji)} ${e(a.lui?.nom)}</div>${nl(h.lui)}</div>` : ''}</div>`).join('')}</section>` : ''}
 
-    ${st ? `<section class="carte pile"><div class="etiquette">Place des photos</div>
-      <div class="jauge"><i style="width:${Math.min(100, st.utilise / st.quota * 100).toFixed(1)}%"></i></div>
-      <p class="doux">${st.photos} photo${st.photos > 1 ? 's' : ''} · ${(st.utilise / 1048576).toFixed(1)} Mo sur ${Math.round(st.quota / 1048576)} Mo</p></section>` : ''}
+    ${notifsHtml || ''}
 
     <section class="carte pile"><div class="etiquette">Code d’accès</div><div class="ligne entre"><h3>${e(a.couple.code)}</h3><span class="doux">pour un nouvel appareil</span></div>
       <button class="contour plein" id="deco">Se déconnecter de ce téléphone</button></section>
   </div>`;
   let emoji = a.moi.emoji;
+  brancherNotifs(vueNous);
   $('#mPrec').onclick = () => { S.mois = decal(-1); vueNous(); };
   $('#mSuiv').onclick = () => { S.mois = decal(1); vueNous(); };
   $$('#emo button').forEach(b => b.onclick = () => { $$('#emo button').forEach(x => x.classList.remove('choisi')); b.classList.add('choisi'); emoji = b.textContent; });
@@ -476,11 +472,43 @@ async function vueNous() {
   $('#deco').onclick = ev => { if (!ev.target.dataset.ok) { ev.target.dataset.ok = 1; ev.target.textContent = 'Appuie encore pour confirmer'; return; } setJeton(null); location.reload(); };
 }
 
+// ---------------------------------------------------------------- Notifications (Web Push)
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), installe = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const pushPossible = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+let swPret = null;
+if ('serviceWorker' in navigator) swPret = navigator.serviceWorker.register(new URL('sw.js', location.href).pathname, { scope: new URL('./', location.href).pathname }).catch(() => null);
+const b64 = s => { const p = '='.repeat((4 - s.length % 4) % 4), r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+async function abonnementActuel() { const r = await swPret; return r ? r.pushManager.getSubscription() : null; }
+async function activerNotifs() {
+  const cle = await api('push_cle'); if (!cle) throw new Error('Les notifications ne sont pas encore prêtes sur le serveur');
+  const ok = await Notification.requestPermission(); if (ok !== 'granted') throw new Error('Notifications refusées : autorise-les dans les réglages du navigateur');
+  const r = await swPret; if (!r) throw new Error('Ce navigateur ne permet pas les notifications');
+  const sub = await r.pushManager.getSubscription() || await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(cle) });
+  await api('push_abonner', { abonnement: sub.toJSON() });
+}
+async function blocNotifs() {
+  const r = await essai(() => api('notifs')); if (!r) return '';
+  let etat;
+  if (!pushPossible) etat = ios && !installe ? `<p>Sur iPhone : touche <b>Partager</b> puis <b>Sur l’écran d’accueil</b>, et ouvre Pour nous depuis l’icône. Les notifications seront alors possibles (iOS 16.4 ou plus).</p>` : '<p class="doux">Ce navigateur ne permet pas les notifications.</p>';
+  else if (Notification.permission === 'denied') etat = '<p class="doux">Les notifications sont bloquées pour ce site : autorise-les dans les réglages du navigateur ou du téléphone.</p>';
+  else if (Notification.permission === 'granted' && await abonnementActuel()) etat = `<p>✅ Activées sur ce téléphone${r.appareils > 1 ? ` (et ${r.appareils - 1} autre${r.appareils > 2 ? 's' : ''})` : ''}.</p><div class="ligne"><button class="contour" id="pushTest">Envoyer un test</button><button class="leger" id="pushOff">Couper ici</button></div>`;
+  else etat = `<button class="plein" id="pushOn">🔔 Activer les notifications</button>${ios ? '' : '<p class="doux" style="margin-top:6px">Conseil : installe Pour nous sur l’écran d’accueil (menu du navigateur → Installer / Ajouter à l’écran d’accueil).</p>'}`;
+  return `<section class="carte pile" id="blocNotifs"><div class="etiquette">Notifications</div>${etat}
+    <div class="pile">${r.types.map(t => `<label class="interrupteur"><input type="checkbox" data-notif="${t.cle}" ${t.actif ? 'checked' : ''}><span>${e(t.nom)}</span></label>`).join('')}</div></section>`;
+}
+function brancherNotifs(refaire) {
+  $('#pushOn')?.addEventListener('click', ev => { ev.target.disabled = true; essai(async () => { await activerNotifs(); toast('Notifications activées 🔔'); refaire(); }).finally(() => { ev.target.disabled = false; }); });
+  $('#pushTest')?.addEventListener('click', () => essai(async () => { await api('push_test'); toast('Test envoyé'); }));
+  $('#pushOff')?.addEventListener('click', () => essai(async () => { const s = await abonnementActuel(); if (s) { await api('push_desabonner', { endpoint: s.endpoint }); await s.unsubscribe(); } toast('Coupées sur ce téléphone'); refaire(); }));
+  $$('[data-notif]').forEach(c => c.onchange = () => essai(() => api('notifs_changer', { cle: c.dataset.notif, actif: c.checked })));
+}
+
 // ---------------------------------------------------------------- Démarrage
 function demarrer() {
   if (!connecte()) return entree();
   tabs.hidden = false;
-  aller('jour');
+  const h = location.hash.slice(1); aller(['jour', 'jeux', 'journal', 'avoir', 'nous'].includes(h) ? h : 'jour');
+  if (h) history.replaceState(null, '', location.pathname);
 }
 // Rafraîchit l'écran du jour quand on revient sur l'application (l'autre a peut-être répondu)
 document.addEventListener('visibilitychange', () => { if (!document.hidden && connecte() && S.tab === 'jour' && !$('textarea:focus, input:focus')) vueJour(); });
