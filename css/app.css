@@ -294,3 +294,8 @@ input[type=date], input[type=datetime-local] { color-scheme: dark; }
 /* Notifications */
 .interrupteur { display: flex; gap: 10px; align-items: center; font-weight: 500; font-size: 15px; margin: 0; cursor: pointer; }
 .interrupteur input { width: 22px; height: 22px; min-height: 0; accent-color: var(--or); flex: none; }
+
+/* Installer l'application */
+.install { text-align: center; }
+.install.carte { text-align: left; }
+.install .doux { margin-top: 6px; }

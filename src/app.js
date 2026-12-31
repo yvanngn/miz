@@ -24,6 +24,7 @@ function entree(choisi = null) {
     app.innerHTML = `<div class="accueil-entree pile apparait">
       <div class="blason">⚜</div>
       <h1 class="titre-entree">Pour nous</h1>
+      <div data-slot-install="entree"></div>
       <p class="doux" style="text-align:center">Qui franchit le portail ?</p>
       
       <div class="heros">${profils.map(x => `<button class="heros-carte ${x.nom === choisi ? 'choisi' : ''}" data-nom="${e(x.nom)}"><span class="portrait">${e(x.emoji)}</span><b>${e(x.nom)}</b><span class="doux">${(x.titre || '').split(' · ').map(e).join('<br>')}</span></button>`).join('')}</div>
@@ -73,6 +74,7 @@ async function vueJour() {
     <div class="entete"><div><div class="etiquette">${e(dateFr(a.jour, { weekday: 'long', day: 'numeric', month: 'long' }))}</div><h1>${e(a.couple.nom)}</h1></div>
       <div class="duo" title="${e(a.moi.nom)}${lui ? ' & ' + e(lui.nom) : ''}">${e(a.moi.emoji)}${lui ? e(lui.emoji) : ''}</div></div>
 
+    <div data-slot-install="jour"></div>
     ${S.nouveau || !lui ? `<div class="carte menthe pile"><h3>Invite ta moitié 💌</h3><p>Envoie-lui ce code pour qu’il ou elle te rejoigne :</p>
       <div class="ligne entre"><h2>${e(a.couple.code)}</h2><button class="contour" id="partager">Partager</button></div></div>` : ''}
 
@@ -456,6 +458,7 @@ async function vueNous() {
       ${h.moi ? `<div class="bulle-rep"><div class="qui">${e(a.moi.emoji)} Toi</div>${nl(h.moi)}</div>` : ''}${h.lui ? `<div class="bulle-rep"><div class="qui">${e(a.lui?.emoji)} ${e(a.lui?.nom)}</div>${nl(h.lui)}</div>` : ''}</div>`).join('')}</section>` : ''}
 
     ${notifsHtml || ''}
+    <section class="carte pile"><div class="etiquette">Application</div><div data-slot-install="nous"></div></section>
 
     <section class="carte pile"><div class="etiquette">Code d’accès</div><div class="ligne entre"><h3>${e(a.couple.code)}</h3><span class="doux">pour un nouvel appareil</span></div>
       <button class="contour plein" id="deco">Se déconnecter de ce téléphone</button></section>
@@ -476,6 +479,32 @@ async function vueNous() {
 const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), installe = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 const pushPossible = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 let swPret = null;
+
+// ---------------------------------------------------------------- Installer l'application (comme Farmwest)
+// Chrome / Android : il propose l'installation (beforeinstallprompt) → bouton « 📲 Installer Pour nous ».
+// iPhone : pas de bouton possible, on explique « Partager → Sur l'écran d'accueil ».
+let invite = null;
+const estMobile = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+const dejaInstalle = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); invite = ev; majInstall(); });
+addEventListener('appinstalled', () => { invite = null; majInstall(); toast('Pour nous est installé 📲'); });
+function blocInstall(ou) {
+  if (dejaInstalle()) return ou === 'nous' ? '<p>✅ Pour nous est installé sur ce téléphone.</p>' : '';
+  let cache = false; try { cache = ou === 'jour' && localStorage.getItem('pn.installCache') === '1'; } catch {}
+  if (cache) return '';
+  const fermer = ou === 'jour' ? '<button class="leger" data-install-cacher style="min-height:0;padding:4px 0;font-size:13px">Plus tard</button>' : '';
+  if (invite) return `<div class="install"><button class="plein" data-installer>📲 Installer Pour nous</button>${fermer}</div>`;
+  if (ios) return `<div class="install carte"><b>📲 Installer sur l’iPhone</b><p class="doux">Dans Safari : touche <b>Partager</b> <span aria-hidden="true">⬆️</span> puis <b>Sur l’écran d’accueil</b>. Pour nous s’ouvrira en plein écran, comme une application (et les notifications deviennent possibles).</p>${fermer}</div>`;
+  if (ou === 'nous') return estMobile() ? '<p class="doux">Ouvre le menu du navigateur (⋮) puis « Installer l’application » ou « Ajouter à l’écran d’accueil ».</p>' : '<p class="doux">Ouvre zedtk.com/miz sur ton téléphone pour installer Pour nous sur l’écran d’accueil.</p>';
+  return '';
+}
+// chaque écran affiché remplit ses emplacements « installer »
+new MutationObserver(() => majInstall()).observe(app, { childList: true });
+function majInstall() {
+  $$('[data-slot-install]').forEach(el => { el.innerHTML = blocInstall(el.dataset.slotInstall); });
+  $$('[data-installer]').forEach(b => b.onclick = async () => { if (!invite) return; invite.prompt(); try { await invite.userChoice; } catch {} invite = null; majInstall(); });
+  $$('[data-install-cacher]').forEach(b => b.onclick = () => { try { localStorage.setItem('pn.installCache', '1'); } catch {} majInstall(); });
+}
 if ('serviceWorker' in navigator) swPret = navigator.serviceWorker.register(new URL('sw.js', location.href).pathname, { scope: new URL('./', location.href).pathname }).catch(() => null);
 const b64 = s => { const p = '='.repeat((4 - s.length % 4) % 4), r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
 async function abonnementActuel() { const r = await swPret; return r ? r.pushManager.getSubscription() : null; }
