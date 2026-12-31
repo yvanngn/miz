@@ -322,3 +322,6 @@ input[type=date], input[type=datetime-local] { color-scheme: dark; }
 .clavier button { touch-action: manipulation; transition: none; }
 .clavier button:hover { filter: none; }
 .clavier button:active { transform: none; filter: brightness(1.3); }
+
+.deplacer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; }
+.deplacer button { min-height: 34px; padding: 4px 10px; font-size: 13px; }
