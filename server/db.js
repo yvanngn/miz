@@ -25,11 +25,11 @@ export const NOTIFS = {
   question: { nom: 'Sa réponse à la question du jour', defaut: true },
   mot: { nom: 'Un petit mot (et le jour où un mot scellé s’ouvre)', defaut: true },
   jeux: { nom: 'Un blind test reçu, son score au mot du jour', defaut: true },
-  avoir: { nom: 'La liste « À voir » : ajouts et notes', defaut: true },
+  avoir: { nom: 'La liste « À faire » : ajouts et notes', defaut: true },
   calendrier: { nom: 'Le calendrier : un moment ajouté ou modifié', defaut: true },
   rappel: { nom: 'Le rappel du soir (20 h 30) si tu n’as pas répondu', defaut: true },
 };
-const GENRES = ['film', 'serie', 'anime', 'jeu', 'livre', 'autre'];
+const GENRES = ['film', 'serie', 'anime', 'jeu', 'livre', 'resto', 'activite', 'voyage', 'autre'];
 
 // push(abonnement, contenu) envoie une notification (web-push en vrai, une fausse fonction dans les tests)
 export function createDb(url, { now = () => Date.now(), push = null } = {}) {
@@ -321,7 +321,7 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       genre = GENRES.includes(genre) ? genre : 'autre'; lien = txt(lien, 500);
       if (lien && !/^https:\/\/[^\s<>"']+$/.test(lien)) throw new Refus('Le lien doit commencer par https://');
       const r = await one('insert into bulle_avoir (couple_id, auteur_id, titre, genre, lien, jour) values ($1, $2, $3, $4, $5, $6) returning id', [moi.couple_id, moi.id, titre, genre, lien, today()]);
-      await prevenir(moi, 'avoir', `🍿 ${moi.nom} a ajouté « ${titre} »`, 'À voir ensemble.', 'avoir');
+      await prevenir(moi, 'avoir', `🍿 ${moi.nom} a ajouté « ${titre} »`, 'À faire ensemble.', 'avoir');
       return r.id;
     },
     async avoirStatut(moi, { id, statut }) {
