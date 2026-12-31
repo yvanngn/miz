@@ -91,18 +91,30 @@ export function couleurs(essai, mot) {
   return r;
 }
 
-// Comparaison souple pour le blind test : accents, casse, ponctuation et « (feat. …) » ignorés
-export const simple = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-  .replace(/\(.*?\)|\[.*?\]| - .*$/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-export function proche(a, b) {
-  a = simple(a); b = simple(b);
-  if (!a || !b) return false;
-  if (a === b) return true;
+// Comparaison souple pour le blind test : accents, casse, ponctuation, « (From …) », « Theme », « feat. »… ignorés,
+// fautes de frappe tolérées, et une partie suffisante du titre acceptée (« Mario Bros » pour « Super Mario Bros. Theme »).
+const MOTS_VIDES = new Set(('le la les l un une des du de d et a au aux en the of and an to in on for with my your from feat ft featuring ' +
+  'theme main ost soundtrack bande originale version instrumental instrumentale karaoke remix remastered remaster edit radio original live acoustic cover piano').split(' '));
+export const simple = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['’`]/g, '').toLowerCase()
+  .replace(/\(.*?\)|\[.*?\]| - .*$/g, ' ').replace(/&/g, ' et ').replace(/[^a-z0-9]+/g, ' ').trim();
+const mots = s => simple(s).split(' ').filter(m => m && !MOTS_VIDES.has(m));
+function distance(a, b) {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
   for (let j = 1; j <= b.length; j++) d[0][j] = j;
   for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
     d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-  return d[a.length][b.length] <= Math.max(1, Math.floor(b.length / 6));   // une petite faute tous les 6 caractères
+  return d[a.length][b.length];
+}
+const motProche = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && distance(a, b) <= (Math.max(a.length, b.length) >= 8 ? 2 : 1));
+export function proche(essai, titre) {
+  const e = mots(essai), t = mots(titre);
+  if (!e.length || !t.length) return simple(essai) !== '' && simple(essai) === simple(titre);
+  const ej = e.join(' '), tj = t.join(' ');
+  if (ej === tj || distance(ej, tj) <= Math.max(1, Math.floor(tj.length / 4))) return true;   // une faute tous les 4 caractères
+  // chaque mot tapé doit être dans le titre (à une faute près), et couvrir au moins la moitié des mots importants du titre
+  const trouves = new Set();
+  for (const m of e) { const i = t.findIndex((x, k) => !trouves.has(k) && motProche(m, x)); if (i < 0) return false; trouves.add(i); }
+  return trouves.size >= Math.ceil(t.length / 2) && ej.length >= 4;
 }
 
 // Quiz de culture générale : NB_QUIZ questions par jour (2), les mêmes pour les deux.

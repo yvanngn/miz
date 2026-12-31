@@ -65,6 +65,11 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
     pool,
     async migrate() {
       await q(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+      // Blind test : réessaie les anciennes réponses refusées avec la comparaison actuelle (plus souple), pour ne pénaliser personne
+      for (const r of await all('select r.blind_id, r.membre_id, r.essais, b.titre from bulle_blind_rep r join bulle_blind b on b.id = r.blind_id where not r.trouve and cardinality(r.essais) > 0')) {
+        const k = r.essais.findIndex(x => proche(x, r.titre));
+        if (k >= 0) await q('update bulle_blind_rep set trouve = true, fini = true, essais = $3, fini_jour = coalesce(fini_jour, $4) where blind_id = $1 and membre_id = $2', [r.blind_id, r.membre_id, r.essais.slice(0, k + 1), today()]);
+      }
       // Les deux comptes par défaut : Yvan et Céline (le code secret se choisit à la première entrée)
       if (!(await one('select 1 from bulle_couples limit 1'))) {
         const c = await one("insert into bulle_couples (code) values ('BULLE-YC') returning id");

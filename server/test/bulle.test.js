@@ -30,6 +30,15 @@ test('blind test : réponse souple', () => {
   assert.ok(proche('dont stop me now', 'Don’t Stop Me Now'));
   assert.ok(proche('bohemian rapsody', 'Bohemian Rhapsody'));
   assert.ok(!proche('yellow', 'Fix You'));
+  assert.ok(proche('mario bros', 'Super Mario Bros. Theme (From "Super Mario Bros.")'));
+  assert.ok(proche('super mario bros', 'Super Mario Bros. Theme (From "Super Mario Bros.")'));
+  assert.ok(proche('supr mario', 'Super Mario Bros. Theme'));
+  assert.ok(proche('zelda', 'The Legend of Zelda Main Theme'));
+  assert.ok(proche('harder better faster', 'Harder, Better, Faster, Stronger'));
+  assert.ok(proche('dont stop me', 'Don’t Stop Me Now'));
+  assert.ok(!proche('mario kart', 'Super Mario Bros. Theme'));
+  assert.ok(!proche('the', 'The Final Countdown'));
+  assert.ok(!proche('one more time', 'Harder, Better, Faster, Stronger'));
 });
 
 test('une bulle = deux personnes, PIN vérifié', async () => {
@@ -179,6 +188,15 @@ test('calendrier : moments sur plusieurs jours, à venir et passés, modifiables
   assert.ok(m.some(e => e.id === id && e.fin === plus(9) && e.modifie));
   assert.equal((await db.accueil(A)).prochain.titre, 'Céline à Paris');
   await db.evenementSupprimer(B, { id }); assert.equal((await db.evenements(A)).aVenir.length, 0);
+});
+
+test('blind test : les anciennes réponses refusées sont revalidées au démarrage', async () => {
+  await db.blindCreer(A, { deezer_id: 77, titre: 'Super Mario Bros. Theme (From "Super Mario Bros.")', artiste: 'Koji Kondo' });
+  const b = (await db.blindListe(B)).find(x => x.deezer_id == 77);
+  await db.pool.query("insert into bulle_blind_rep (blind_id, membre_id, essais, trouve, fini) values ($1, $2, $3, false, true)", [b.id, B.id, ['mario kart', 'mario bros', 'luigi']]);
+  await db.migrate();
+  const r = (await db.blindListe(B)).find(x => x.id === b.id);
+  assert.ok(r.trouve && r.fini); assert.deepEqual(r.essais, ['mario kart', 'mario bros']);
 });
 
 test('comptes par défaut : Yvan et Céline, code choisi à la première entrée', async () => {
