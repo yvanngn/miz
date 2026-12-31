@@ -11,7 +11,7 @@ En ligne sur **https://zedtk.com/miz/**, sur le VPS de zedtk.com (même PostgreS
 - **À voir** : films, séries, animés, jeux et livres à partager (à voir, en cours, vu). Chacun note sur 5 avec un avis ; la note de l’autre reste cachée tant qu’on n’a pas noté. L’accueil en pioche un au hasard (« Et ce soir ? »).
 - **Application à installer** (comme Farmwest) : sur Android, un bouton « 📲 Installer Pour nous » apparaît (entrée, accueil, onglet Nous) ; sur iPhone, la marche à suivre « Partager → Sur l’écran d’accueil ». Une fois installé : icône, plein écran, page « Pas de réseau » si internet coupe.
 - **Notifications sur téléphone** : réponse à la question du jour, petit mot (et mot scellé qui s’ouvre), blind test reçu, score au mot du jour, ajouts et notes « À voir », rappel du soir à 20 h 30. Chacun les active dans l’onglet Nous et choisit lesquelles. Android : direct dans Chrome ; iPhone (iOS 16.4+) : d’abord « Partager → Sur l’écran d’accueil ».
-- **Journal** : l’aperçu (séries, duels au mot du jour et au quiz, les 14 derniers mots du jour, fiche de chacun) et l’historique jour par jour (questions, scores, blind tests, petits mots, souvenirs, humeurs), 30 jours à la fois.
+- **Journal** : l’aperçu (séries, duels au mot du jour et au quiz, les 14 derniers mots du jour, fiche de chacun) et l’historique jour par jour, avec la date et l’heure de chaque action (questions, scores, blind tests, petits mots, liste « À voir », humeurs), 30 jours à la fois.
 - **Nous** : calendrier des humeurs, réglages, historique des questions, réglages des notifications.
 
 ## Déploiement

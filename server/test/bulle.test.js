@@ -127,6 +127,8 @@ test('journal et bilan : ce qu’on a fait, jour par jour, et les duels', async 
   assert.ok(b.meilleureSerie >= 1);
   const jb = await db.journal(B);
   assert.ok(jb.jours.some(x => x.blind.some(y => y.qui === 'moi' && y.titre)));   // B a fini un blind test
+  assert.ok(jb.jours.some(x => x.blind.some(y => /^\d\d:\d\d$/.test(y.h || ''))));   // avec l'heure
+  assert.ok(j.jours.some(x => /^\d\d:\d\d$/.test(x.wordle.moi?.h || '')));
 });
 
 test('à voir ensemble : ajout, note cachée tant qu’on n’a pas noté, accords', async () => {

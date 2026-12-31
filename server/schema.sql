@@ -169,3 +169,8 @@ create table if not exists bulle_push_fait (
   jour date not null,
   primary key (membre_id, quoi, jour)
 );
+-- Historique : heure de chaque action (les anciennes lignes restent sans heure)
+alter table bulle_wordle add column if not exists fini_a timestamptz;
+alter table bulle_culture add column if not exists fini_a timestamptz;
+alter table bulle_blind_rep add column if not exists fini_a timestamptz;
+alter table bulle_avoir_note add column if not exists a timestamptz;

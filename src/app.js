@@ -374,17 +374,22 @@ async function vueJournal(plus = false) {
   const pct = (x, n) => n ? Math.round(x / n * 100) + ' %' : '–';
   const ligne = (t, f) => `<span>${t}</span><b>${f(P.moi)}</b><b>${f(P.lui)}</b>`;
   const cellule = n => `<i class="w ${classeEssais(n)}">${n == null ? '' : n === 7 ? '✗' : n}</i>`;
+  // Un jour = ses actions, chacune avec son heure (les plus récentes en haut ; les anciennes sans heure à la fin)
   const jour = d => {
-    const l = [], q = d.question, w = d.wordle, z = d.quiz, h = d.humeurs;
-    if (q.moi || q.lui) l.push(`❓ Question du jour : ${q.moi ? '✅' : '⏳'} toi · ${q.lui ? '✅' : '⏳'} ${nomLui}`);
-    if (w.moi || w.lui) l.push(`🟩 Mot du jour : toi <b>${essaisTxt(w.moi)}</b> · ${nomLui} <b>${essaisTxt(w.lui)}</b>`);
-    if (z.moi || z.lui) l.push(`🧠 Quiz : toi <b>${z.moi ? z.moi.justes + '/' + z.moi.nb : '–'}</b> · ${nomLui} <b>${z.lui ? z.lui.justes + '/' + z.lui.nb : '–'}</b>`);
-    for (const x of d.blind) l.push(`🎧 ${x.qui === 'moi' ? 'Tu as' : nomLui + ' a'} ${x.trouve ? 'trouvé' : 'séché sur'} « ${e(x.titre)} » de ${e(x.artiste)}${x.trouve ? ` (${x.nb} essai${x.nb > 1 ? 's' : ''})` : ''}`);
-    if (d.mots.moi) l.push(`💌 Tu as laissé ${d.mots.moi > 1 ? d.mots.moi + ' petits mots' : 'un petit mot'}`);
-    if (d.mots.lui) l.push(`💌 ${nomLui} a laissé ${d.mots.lui > 1 ? d.mots.lui + ' petits mots' : 'un petit mot'}`);
-    for (const x of d.avoir) l.push(x.quoi === 'ajout' ? `🍿 ${x.qui === 'moi' ? 'Tu as' : nomLui + ' a'} ajouté « ${e(x.titre)} » à la liste` : `⭐ ${x.qui === 'moi' ? 'Tu as' : nomLui + ' a'} noté « ${e(x.titre)} »${x.note ? ' ' + etoiles(x.note) : ''}`);
-    return `<article class="carte jour-journal"><div class="ligne entre"><h3>${e(dateFr(d.jour, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>
-      <span class="duo-hum">${h.moi ? e(h.moi) : ''}${h.lui ? e(h.lui) : ''}</span></div><ul>${l.map(x => `<li>${x}</li>`).join('')}</ul></article>`;
+    const l = [], q = d.question, w = d.wordle, z = d.quiz, h = d.humeurs, qui = x => x === 'moi' ? 'Tu as' : nomLui + ' a';
+    const ajout = (heure, txt) => l.push({ heure: heure || '', txt });
+    for (const x of ['moi', 'lui']) {
+      if (q[x]) ajout(d.heures[x], `❓ ${qui(x)} répondu à la question du jour`);
+      if (w[x]) ajout(w[x].h, `🟩 Mot du jour : ${x === 'moi' ? 'toi' : nomLui} <b>${essaisTxt(w[x])}</b>`);
+      if (z[x]) ajout(z[x].h, `🧠 Quiz : ${x === 'moi' ? 'toi' : nomLui} <b>${z[x].justes}/${z[x].nb}</b>`);
+    }
+    for (const x of d.blind) ajout(x.h, `🎧 ${qui(x.qui)} ${x.trouve ? 'trouvé' : 'séché sur'} « ${e(x.titre)} » de ${e(x.artiste)}${x.trouve ? ` (${x.nb} essai${x.nb > 1 ? 's' : ''})` : ''}`);
+    for (const x of d.mots) ajout(x.h, `💌 ${qui(x.qui)} laissé un petit mot`);
+    for (const x of d.avoir) ajout(x.h, x.quoi === 'ajout' ? `🍿 ${qui(x.qui)} ajouté « ${e(x.titre)} » à la liste` : `⭐ ${qui(x.qui)} noté « ${e(x.titre)} »${x.note ? ' ' + etoiles(x.note) : ''}`);
+    l.sort((a, b) => (b.heure || '00:00') < (a.heure || '00:00') ? -1 : (b.heure || '00:00') > (a.heure || '00:00') ? 1 : 0);
+    return `<article class="carte jour-journal"><div class="ligne entre"><h3>${e(dateFr(d.jour, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</h3>
+      <span class="duo-hum">${h.moi ? e(h.moi) : ''}${h.lui ? e(h.lui) : ''}</span></div>
+      <ul>${l.map(x => `<li><time>${x.heure ? x.heure.replace(':', ' h ') : ''}</time><span>${x.txt}</span></li>`).join('')}</ul></article>`;
   };
   app.innerHTML = `<div class="pile apparait"><h1>Journal</h1>
     <section class="carte rose"><div class="etiquette">Aperçu</div>

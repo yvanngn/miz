@@ -299,3 +299,5 @@ input[type=date], input[type=datetime-local] { color-scheme: dark; }
 .install { text-align: center; }
 .install.carte { text-align: left; }
 .install .doux { margin-top: 6px; }
+.jour-journal li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; align-items: baseline; }
+.jour-journal time { font: 700 13px 'Alegreya Sans', sans-serif; color: var(--or); font-variant-numeric: tabular-nums; white-space: nowrap; }

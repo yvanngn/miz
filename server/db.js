@@ -204,6 +204,7 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       const essais = [...r.essais, essai], gagne = essai === mot, fini = gagne || essais.length >= 6;
       await q(`insert into bulle_wordle (membre_id, jour, essais, fini, gagne) values ($1, $2, $3, $4, $5)
         on conflict (membre_id, jour) do update set essais = $3, fini = $4, gagne = $5`, [moi.id, j, essais, fini, gagne]);
+      if (fini) await q('update bulle_wordle set fini_a = $3 where membre_id = $1 and jour = $2', [moi.id, j, new Date(now())]);
       if (fini) { const lui = await autre(moi), s = lui && await one('select fini from bulle_wordle where membre_id = $1 and jour = $2', [lui.id, j]);
         if (lui && !s?.fini) await notifier(lui, 'jeux', `🟩 ${moi.nom} a fini le mot du jour`, gagne ? `Trouvé en ${essais.length} essai${essais.length > 1 ? 's' : ''}. À toi !` : 'Pas trouvé… À toi de faire mieux !', 'jeux'); }
       return this.wordle(moi);
@@ -227,6 +228,7 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       const r = await one(`update bulle_culture set reponses[$3] = $4 where membre_id = $1 and jour = $2 and reponses[$3] = -1 returning reponses`, [moi.id, j, i + 1, choix]);
       if (!r) throw new Refus('Déjà répondu');
       if (choix === qs[i].bonne) await q('update bulle_culture set justes = justes + 1 where membre_id = $1 and jour = $2', [moi.id, j]);
+      if (r.reponses.every(x => x >= 0)) await q('update bulle_culture set fini_a = $3 where membre_id = $1 and jour = $2', [moi.id, j, new Date(now())]);
       return { correct: choix === qs[i].bonne, bonne: qs[i].bonne };
     },
 
@@ -261,7 +263,7 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       const trouve = proche(essai, b.titre), essais = [...r.essais, essai], fini = trouve || essais.length >= 3;
       await q(`insert into bulle_blind_rep (blind_id, membre_id, essais, trouve, fini) values ($1, $2, $3, $4, $5)
         on conflict (blind_id, membre_id) do update set essais = $3, trouve = $4, fini = $5`, [b.id, moi.id, essais, trouve, fini]);
-      if (fini) await q('update bulle_blind_rep set fini_jour = $3 where blind_id = $1 and membre_id = $2', [b.id, moi.id, today()]);
+      if (fini) await q('update bulle_blind_rep set fini_jour = $3, fini_a = $4 where blind_id = $1 and membre_id = $2', [b.id, moi.id, today(), new Date(now())]);
       return { trouve, fini, restants: 3 - essais.length, titre: fini ? b.titre : null, artiste: fini ? b.artiste : null, pochette: fini ? b.pochette : null };
     },
     async deezerId(moi, { id }) {   // seul le morceau d'un blind test de la bulle peut être écouté
@@ -326,8 +328,8 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       const a = await one('select * from bulle_avoir where id = $1 and couple_id = $2', [id, moi.couple_id]);
       if (!a) throw new Refus('Introuvable');
       const neuf = !(await one('select 1 from bulle_avoir_note where item_id = $1 and membre_id = $2', [id, moi.id]));
-      await q(`insert into bulle_avoir_note (item_id, membre_id, note, avis, jour) values ($1, $2, $3, $4, $5)
-        on conflict (item_id, membre_id) do update set note = $3, avis = $4`, [id, moi.id, note, txt(avis, 300), today()]);
+      await q(`insert into bulle_avoir_note (item_id, membre_id, note, avis, jour, a) values ($1, $2, $3, $4, $5, $6)
+        on conflict (item_id, membre_id) do update set note = $3, avis = $4`, [id, moi.id, note, txt(avis, 300), today(), new Date(now())]);
       if (a.statut !== 'vu') await q("update bulle_avoir set statut = 'vu', vu_le = $2 where id = $1", [id, today()]);
       if (neuf) await prevenir(moi, 'avoir', `⭐ ${moi.nom} a noté « ${a.titre} »`, 'Note à ton tour pour voir sa note.', 'avoir');
       return true;
@@ -394,28 +396,29 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
     async journal(moi, { avant } = {}) {
       const lui = await autre(moi), ids = [moi.id, lui?.id].filter(Boolean), tz = process.env.BULLE_TZ || 'Europe/Paris';
       const fin = okJour(avant) || today(), debut = (() => { let d = fin; for (let i = 0; i < 29; i++) d = veille(d); return d; })();
-      const qui = id => id === moi.id ? 'moi' : 'lui', J = {};
-      const jour = d => (J[d] ||= { jour: d, question: {}, humeurs: {}, wordle: {}, quiz: {}, blind: [], mots: {}, avoir: [] });
+      const qui = id => id === moi.id ? 'moi' : 'lui', J = {}, TZ = tz.replace(/'/g, '');
+      const H = col => `to_char(${col} at time zone '${TZ}', 'HH24:MI')`;   // heure de Paris, ou null pour les anciennes lignes
+      const jour = d => (J[d] ||= { jour: d, question: {}, heures: {}, humeurs: {}, wordle: {}, quiz: {}, blind: [], mots: [], avoir: [] });
       const entre = 'between $2 and $3', a = [ids, debut, fin];
-      for (const r of await all(`select jour::text, membre_id from bulle_reponses where membre_id = any($1) and jour ${entre}`, a)) jour(r.jour).question[qui(r.membre_id)] = true;
+      for (const r of await all(`select jour::text, membre_id, ${H('created_at')} as h from bulle_reponses where membre_id = any($1) and jour ${entre}`, a)) { jour(r.jour).question[qui(r.membre_id)] = true; jour(r.jour).heures[qui(r.membre_id)] = r.h; }
       for (const r of await all(`select jour::text, membre_id, emoji from bulle_humeurs where membre_id = any($1) and jour ${entre}`, a)) jour(r.jour).humeurs[qui(r.membre_id)] = r.emoji;
       const finiMoi = {};
-      for (const r of await all(`select jour::text, membre_id, cardinality(essais) as nb, fini, gagne from bulle_wordle where membre_id = any($1) and jour ${entre} and cardinality(essais) > 0`, a)) {
-        jour(r.jour).wordle[qui(r.membre_id)] = { nb: r.nb, fini: r.fini, gagne: r.gagne };
+      for (const r of await all(`select jour::text, membre_id, cardinality(essais) as nb, fini, gagne, ${H('fini_a')} as h from bulle_wordle where membre_id = any($1) and jour ${entre} and cardinality(essais) > 0`, a)) {
+        jour(r.jour).wordle[qui(r.membre_id)] = { nb: r.nb, fini: r.fini, gagne: r.gagne, h: r.h };
         if (r.membre_id === moi.id) finiMoi[r.jour] = r.fini;
       }
-      for (const d in J) if (d === today() && J[d].wordle.lui && !finiMoi[d]) J[d].wordle.lui = { cache: true };   // pas de spoiler du jour
-      for (const r of await all(`select c.jour::text, c.membre_id, c.justes, (select count(*) from unnest(c.reponses) x where x >= 0)::int as nb from bulle_culture c where c.membre_id = any($1) and c.jour ${entre}`, a))
-        if (r.nb) jour(r.jour).quiz[qui(r.membre_id)] = { justes: r.justes, nb: r.nb };
-      for (const r of await all(`select r.fini_jour::text as jour, r.membre_id, r.trouve, cardinality(r.essais) as nb, b.titre, b.artiste from bulle_blind_rep r join bulle_blind b on b.id = r.blind_id where r.membre_id = any($1) and r.fini and r.fini_jour ${entre}`, a))
-        jour(r.jour).blind.push({ qui: qui(r.membre_id), trouve: r.trouve, nb: r.nb, titre: r.titre, artiste: r.artiste });
-      for (const r of await all(`select (created_at at time zone '${tz.replace(/'/g, '')}')::date::text as jour, auteur_id, count(*)::int as n from bulle_mots where couple_id = $4 and (created_at at time zone '${tz.replace(/'/g, '')}')::date ${entre} and auteur_id = any($1) group by 1, 2`, [...a, moi.couple_id]))
-        jour(r.jour).mots[qui(r.auteur_id)] = r.n;
-      for (const r of await all(`select jour::text, titre, genre, auteur_id from bulle_avoir where couple_id = $4 and jour ${entre} and auteur_id = any($1) order by created_at`, [...a, moi.couple_id]))
-        jour(r.jour).avoir.push({ quoi: 'ajout', qui: qui(r.auteur_id), titre: r.titre, genre: r.genre });
-      for (const r of await all(`select n.jour::text, n.membre_id, n.note, a.titre, a.genre, a.id from bulle_avoir_note n join bulle_avoir a on a.id = n.item_id where n.membre_id = any($1) and n.jour ${entre}`, a)) {
+      for (const d in J) if (d === today() && J[d].wordle.lui && !finiMoi[d]) J[d].wordle.lui = { cache: true, h: J[d].wordle.lui.h };   // pas de spoiler du jour
+      for (const r of await all(`select c.jour::text, c.membre_id, c.justes, (select count(*) from unnest(c.reponses) x where x >= 0)::int as nb, ${H('c.fini_a')} as h from bulle_culture c where c.membre_id = any($1) and c.jour ${entre}`, a))
+        if (r.nb) jour(r.jour).quiz[qui(r.membre_id)] = { justes: r.justes, nb: r.nb, h: r.h };
+      for (const r of await all(`select r.fini_jour::text as jour, r.membre_id, r.trouve, cardinality(r.essais) as nb, b.titre, b.artiste, ${H('r.fini_a')} as h from bulle_blind_rep r join bulle_blind b on b.id = r.blind_id where r.membre_id = any($1) and r.fini and r.fini_jour ${entre}`, a))
+        jour(r.jour).blind.push({ qui: qui(r.membre_id), trouve: r.trouve, nb: r.nb, titre: r.titre, artiste: r.artiste, h: r.h });
+      for (const r of await all(`select (created_at at time zone '${TZ}')::date::text as jour, auteur_id, ${H('created_at')} as h from bulle_mots where couple_id = $4 and (created_at at time zone '${TZ}')::date ${entre} and auteur_id = any($1) order by created_at`, [...a, moi.couple_id]))
+        jour(r.jour).mots.push({ qui: qui(r.auteur_id), h: r.h });
+      for (const r of await all(`select jour::text, titre, genre, auteur_id, ${H('created_at')} as h from bulle_avoir where couple_id = $4 and jour ${entre} and auteur_id = any($1) order by created_at`, [...a, moi.couple_id]))
+        jour(r.jour).avoir.push({ quoi: 'ajout', qui: qui(r.auteur_id), titre: r.titre, genre: r.genre, h: r.h });
+      for (const r of await all(`select n.jour::text, n.membre_id, n.note, a.titre, a.genre, a.id, ${H('n.a')} as h from bulle_avoir_note n join bulle_avoir a on a.id = n.item_id where n.membre_id = any($1) and n.jour ${entre}`, a)) {
         const mien = await one('select 1 from bulle_avoir_note where item_id = $1 and membre_id = $2', [r.id, moi.id]);
-        jour(r.jour).avoir.push({ quoi: 'note', qui: qui(r.membre_id), titre: r.titre, genre: r.genre, note: r.membre_id === moi.id || mien ? r.note : null });
+        jour(r.jour).avoir.push({ quoi: 'note', qui: qui(r.membre_id), titre: r.titre, genre: r.genre, note: r.membre_id === moi.id || mien ? r.note : null, h: r.h });
       }
       const plusAncien = await one(`select least((select min(jour) from bulle_reponses where membre_id = any($1)), (select min(jour) from bulle_wordle where membre_id = any($1)), (select min(jour) from bulle_culture where membre_id = any($1)))::text as d`, [ids]);
       return { jours: Object.values(J).sort((x, y) => x.jour < y.jour ? 1 : -1), suite: plusAncien?.d && plusAncien.d < debut ? veille(debut) : null };
