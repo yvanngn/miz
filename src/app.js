@@ -495,11 +495,13 @@ addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); invite = ev
 addEventListener('appinstalled', () => { invite = null; majInstall(); toast('Pour nous est installé 📲'); });
 function blocInstall(ou) {
   if (dejaInstalle()) return ou === 'nous' ? '<p>✅ Pour nous est installé sur ce téléphone.</p>' : '';
-  let cache = false; try { cache = ou === 'jour' && localStorage.getItem('pn.installCache') === '1'; } catch {}
+  let cache = false; try { cache = ou === 'jour' && Date.now() - (+localStorage.getItem('pn.installCache') || 0) < 7 * 864e5; } catch {}   // « Plus tard » : caché 7 jours
   if (cache) return '';
   const fermer = ou === 'jour' ? '<button class="leger" data-install-cacher style="min-height:0;padding:4px 0;font-size:13px">Plus tard</button>' : '';
   if (invite) return `<div class="install"><button class="plein" data-installer>📲 Installer Pour nous</button>${fermer}</div>`;
   if (ios) return `<div class="install carte"><b>📲 Installer sur l’iPhone</b><p class="doux">Dans Safari : touche <b>Partager</b> <span aria-hidden="true">⬆️</span> puis <b>Sur l’écran d’accueil</b>. Pour nous s’ouvrira en plein écran, comme une application (et les notifications deviennent possibles).</p>${fermer}</div>`;
+  // Android sans proposition de Chrome (pas encore, autre navigateur, ou lien ouvert dans une appli comme WhatsApp)
+  if (estMobile()) return `<div class="install carte"><b>📲 Installer sur le téléphone</b><p class="doux">Ouvre zedtk.com/miz dans <b>Chrome</b>, touche le menu <b>⋮</b> en haut à droite, puis <b>Installer l’application</b> (ou <b>Ajouter à l’écran d’accueil</b>). Si tu es passé par un lien dans WhatsApp ou Messenger, choisis d’abord « Ouvrir dans Chrome ».</p>${fermer}</div>`;
   if (ou === 'nous') return estMobile() ? '<p class="doux">Ouvre le menu du navigateur (⋮) puis « Installer l’application » ou « Ajouter à l’écran d’accueil ».</p>' : '<p class="doux">Ouvre zedtk.com/miz sur ton téléphone pour installer Pour nous sur l’écran d’accueil.</p>';
   return '';
 }
@@ -508,7 +510,7 @@ new MutationObserver(() => majInstall()).observe(app, { childList: true });
 function majInstall() {
   $$('[data-slot-install]').forEach(el => { el.innerHTML = blocInstall(el.dataset.slotInstall); });
   $$('[data-installer]').forEach(b => b.onclick = async () => { if (!invite) return; invite.prompt(); try { await invite.userChoice; } catch {} invite = null; majInstall(); });
-  $$('[data-install-cacher]').forEach(b => b.onclick = () => { try { localStorage.setItem('pn.installCache', '1'); } catch {} majInstall(); });
+  $$('[data-install-cacher]').forEach(b => b.onclick = () => { try { localStorage.setItem('pn.installCache', String(Date.now())); } catch {} majInstall(); });
 }
 if ('serviceWorker' in navigator) swPret = navigator.serviceWorker.register(new URL('sw.js', location.href).pathname, { scope: new URL('./', location.href).pathname }).catch(() => null);
 const b64 = s => { const p = '='.repeat((4 - s.length % 4) % 4), r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };

@@ -32,7 +32,7 @@ jobs:
         env: { DATABASE_URL: 'postgres://postgres:test@localhost:5432/bulle_test' }
         run: npm install --no-audit --no-fund && npm test
       - name: Syntaxe du site et du script d'installation
-        run: for f in src/app.js src/api.js; do cp $f /tmp/m.mjs && node --check /tmp/m.mjs || exit 1; done && node --check sw.js && node -e "JSON.parse(require('fs').readFileSync('manifest.webmanifest'))" && bash -n deploy/setup-miz.sh
+        run: for f in src/app.js src/api.js; do cp $f /tmp/m.mjs && node --check /tmp/m.mjs || exit 1; done && node --check sw.js && node -e "JSON.parse(require('fs').readFileSync('manifest.json'))" && bash -n deploy/setup-miz.sh
   deploy:
     name: Déploiement
     needs: [tests]
@@ -58,7 +58,7 @@ jobs:
             exit 1; }
       - name: Copie du site et du serveur
         run: |
-          rsync -az --delete -e "ssh -i ~/deploy_key -o BatchMode=yes" index.html sw.js manifest.webmanifest icons css src "$DEST":/var/www/zedtk/miz/
+          rsync -az --delete -e "ssh -i ~/deploy_key -o BatchMode=yes" index.html sw.js manifest.json icons css src "$DEST":/var/www/zedtk/miz/
           rsync -az --delete --exclude node_modules --exclude test -e "ssh -i ~/deploy_key -o BatchMode=yes" server/ "$DEST":/srv/miz-server/
       - name: Redémarrage et vérification
         run: |
@@ -68,4 +68,6 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' -X POST https://zedtk.com/miz/api/profils)
           [ "$code" = 200 ] || { echo "::error::https://zedtk.com/miz/api/profils répond $code (nginx ?)"; exit 1; }
           curl -s https://zedtk.com/miz/api/etat | grep -q '"push":true' && echo "🔔 Notifications prêtes" || echo "::warning::Notifications pas prêtes (module web-push ?) : voir sudo journalctl -u miz"
+          for f in manifest.json sw.js icons/icon-192.png icons/icon-512.png; do c=$(curl -s -o /dev/null -w '%{http_code}' https://zedtk.com/miz/$f); [ "$c" = 200 ] || { echo "::error::https://zedtk.com/miz/$f répond $c (installation impossible)"; exit 1; }; done
+          echo "📲 Fichiers d'installation en ligne"
           echo "✅ En ligne : https://zedtk.com/miz/"

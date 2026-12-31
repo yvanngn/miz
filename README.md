@@ -41,7 +41,7 @@ En ligne sur **https://zedtk.com/miz/**, sur le VPS de zedtk.com (même PostgreS
 
 ```
 index.html, css/app.css, src/app.js, src/api.js   le site (JS natif, sans build)
-sw.js, manifest.webmanifest, icons/                notifications et installation sur l’écran d’accueil
+sw.js, manifest.json, icons/                      notifications et installation sur l’écran d’accueil
 server/server.js        HTTP : POST /api/<fonction>, recherche et extraits Deezer, notifications, rappels programmés
 server/db.js            toutes les règles (qui voit quoi, quand)
 server/contenu.js       questions du jour, mots du Wordle, quiz du jour, couleurs, comparaison souple
