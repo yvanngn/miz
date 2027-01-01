@@ -376,19 +376,23 @@ async function vueBlind(creation = false) {
     return;
   }
   const liste = await essai(() => api('blind_liste')); if (!liste || S.tab !== 'jeux') return;
+  const ajoute = b => `Ajouté le ${new Date(b.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  const MAX = 5, tout = k => S.blindTout?.[k], coupe = (k, l) => tout(k) ? l : l.slice(0, MAX);
+  const plus = (k, l) => l.length > MAX ? `<button class="leger" data-plus="${k}">${tout(k) ? 'Masquer les anciens' : `Voir les ${l.length - MAX} plus anciens`}</button>` : '';
   const aFaire = liste.filter(b => !b.de_moi && !b.fini), faits = liste.filter(b => !b.de_moi && b.fini), miens = liste.filter(b => b.de_moi);
   app.innerHTML = `<div class="pile apparait">${retour('jeux', 'Jeux')}
     <div class="ligne entre"><h2>Blind test</h2><button id="nouv">+ Morceau</button></div>
     ${aFaire.length ? aFaire.map(b => `<div class="carte pile" data-id="${b.id}"><div class="ligne"><button class="lecteur" data-max="${DUREES[b.essais.length] || 8}" data-libelle="▶ ${DUREES[b.essais.length] || 8} s" data-src="${e(urlAvecJeton('deezer/ecoute/' + b.id))}">▶ ${DUREES[b.essais.length] || 8} s</button>
-      <div><b>Quel est ce morceau ?</b>${b.instru ? '<div class="doux">🎹 Version sans paroles</div>' : ''}${b.indice ? `<div class="doux">Indice : ${e(b.indice)}</div>` : ''}<div class="doux">${3 - b.essais.length} essai${3 - b.essais.length > 1 ? 's' : ''} restant${3 - b.essais.length > 1 ? 's' : ''}${b.essais.length ? ' · déjà tenté : ' + b.essais.map(e).join(', ') : ''}</div></div></div>
+      <div><b>Quel est ce morceau ?</b><div class="doux">${ajoute(b)}</div>${b.instru ? '<div class="doux">🎹 Version sans paroles</div>' : ''}${b.indice ? `<div class="doux">Indice : ${e(b.indice)}</div>` : ''}<div class="doux">${3 - b.essais.length} essai${3 - b.essais.length > 1 ? 's' : ''} restant${3 - b.essais.length > 1 ? 's' : ''}${b.essais.length ? ' · déjà tenté : ' + b.essais.map(e).join(', ') : ''}</div></div></div>
       <form class="ligne"><input name="essai" placeholder="Le titre…" required autocomplete="off"><button>OK</button></form></div>`).join('')
       : `<div class="vide"><div class="ic">🎧</div>Aucun morceau à deviner. Envoie-en un !</div>`}
-    ${miens.length ? `<div class="etiquette">Tes morceaux</div>${miens.map(b => `<div class="item"><img class="pochette" src="${e(b.pochette)}" alt=""><div class="corps"><div class="titre">${e(b.titre)}</div><div class="doux">${e(b.artiste)}</div></div>
-      <div>${b.fini ? (b.trouve ? `✅ en ${enSec(b.essais.length)}` : '❌') : b.essais.length ? `${b.essais.length}/3…` : '⏳'}</div></div>`).join('')}` : ''}
-    ${faits.length ? `<div class="etiquette">Déjà joués</div>${faits.map(b => `<div class="item"><img class="pochette" src="${e(b.pochette)}" alt=""><div class="corps"><div class="titre">${e(b.titre)}</div><div class="doux">${e(b.artiste)}</div></div><div>${b.trouve ? `✅ en ${enSec(b.essais.length)}` : '❌'}</div></div>`).join('')}` : ''}
+    ${miens.length ? `<div class="etiquette">Tes morceaux</div>${coupe('miens', miens).map(b => `<div class="item"><img class="pochette" src="${e(b.pochette)}" alt=""><div class="corps"><div class="titre">${e(b.titre)}</div><div class="doux">${e(b.artiste)} · ${ajoute(b)}</div></div>
+      <div>${b.fini ? (b.trouve ? `✅ en ${enSec(b.essais.length)}` : '❌') : b.essais.length ? `${b.essais.length}/3…` : '⏳'}</div></div>`).join('')}${plus('miens', miens)}` : ''}
+    ${faits.length ? `<div class="etiquette">Déjà joués</div>${coupe('faits', faits).map(b => `<div class="item"><img class="pochette" src="${e(b.pochette)}" alt=""><div class="corps"><div class="titre">${e(b.titre)}</div><div class="doux">${e(b.artiste)} · ${ajoute(b)}</div></div><div>${b.trouve ? `✅ en ${enSec(b.essais.length)}` : '❌'}</div></div>`).join('')}${plus('faits', faits)}` : ''}
   </div>`;
   brancherRetour();
   $('#nouv').onclick = () => vueBlind(true);
+  $$('[data-plus]').forEach(b => b.onclick = () => { S.blindTout = { ...S.blindTout, [b.dataset.plus]: !tout(b.dataset.plus) }; vueBlind(); });
   $$('.lecteur').forEach(b => b.onclick = () => jouer(b.dataset.src, b, +b.dataset.max));
   $$('[data-id] form').forEach(f => f.onsubmit = ev => {
     ev.preventDefault(); const id = f.closest('[data-id]').dataset.id;
