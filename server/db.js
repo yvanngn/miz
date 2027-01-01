@@ -137,6 +137,13 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       const prochain = await one('select id, debut::text, fin::text, titre from bulle_evenements where couple_id = $1 and fin >= $2 order by debut limit 1', [c.id, j]);
       const dp = await one('select etat, donneur, indice from bulle_duo where couple_id = $1 order by created_at desc limit 1', [c.id]);
       const duo = dp && { etat: dp.etat, donneur_moi: dp.donneur === moi.id, a_moi: dp.etat === 'jeu' && (dp.donneur === moi.id ? !dp.indice : !!dp.indice) };
+      // dernière action de l'autre, par onglet (pour les pastilles)
+      const activite = lui ? await one(`select
+        greatest((select max(created_at) from bulle_reponses where membre_id = $1), (select max(a) from bulle_humeurs where membre_id = $1), (select max(created_at) from bulle_mots where auteur_id = $1)) as jour,
+        greatest((select max(fini_a) from bulle_wordle where membre_id = $1), (select max(fini_a) from bulle_culture where membre_id = $1), (select max(created_at) from bulle_blind where auteur_id = $1),
+          (select max(fini_a) from bulle_blind_rep where membre_id = $1), (select max(updated_at) from bulle_duo where couple_id = $2 and histo -> -1 ->> 'par' = $1::text)) as jeux,
+        greatest((select max(created_at) from bulle_avoir where auteur_id = $1), (select max(a) from bulle_avoir_note where membre_id = $1)) as avoir,
+        (select max(updated_at) from bulle_evenements where couple_id = $2 and coalesce(modifie_par, auteur_id) = $1) as nous`, [lui.id, c.id]) : {};
       const hasard = await one("select id, titre, genre from bulle_avoir where couple_id = $1 and statut = 'a_voir' order by random() limit 1", [c.id]);
       return {
         jour: j,
@@ -148,7 +155,7 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
         mots: mots.map(m => (!m.de_moi && m.ouvrir_le && m.ouvrir_le > j)
           ? { id: m.id, de_moi: false, scelle: true, ouvrir_le: m.ouvrir_le } : m),
         serie,
-        hasard, prochain, duo,
+        hasard, prochain, duo, activite,
         jeux: await this.jeuxEnAttente(moi),
       };
     },
@@ -169,7 +176,7 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
     },
     async humeur(moi, { emoji, mot }) {
       emoji = txt(emoji, 8); if (!emoji) throw new Refus('Choisis une humeur');
-      await q('insert into bulle_humeurs (membre_id, jour, emoji, mot) values ($1, $2, $3, $4) on conflict (membre_id, jour) do update set emoji = excluded.emoji, mot = excluded.mot', [moi.id, today(), emoji, txt(mot, 30)]);
+      await q('insert into bulle_humeurs (membre_id, jour, emoji, mot) values ($1, $2, $3, $4) on conflict (membre_id, jour) do update set emoji = excluded.emoji, mot = excluded.mot, a = now()', [moi.id, today(), emoji, txt(mot, 30)]);
       return true;
     },
     async humeursMois(moi, { mois }) {   // calendrier des humeurs ('2026-12')

@@ -42,7 +42,7 @@ function entree(choisi = null) {
 
 // ---------------------------------------------------------------- Navigation
 function aller(tab, sous) {
-  S.tab = tab; S.sous = sous || null;
+  S.tab = tab; S.sous = sous || null; marquerVu(tab); majPastilles();
   $$('#tabs button').forEach(b => b.classList.toggle('actif', b.dataset.tab === tab));
   window.scrollTo(0, 0);
   ({ jour: vueJour, jeux: vueJeux, journal: vueJournal, avoir: vueAvoir, nous: vueNous })[tab]();
@@ -51,10 +51,24 @@ $$('#tabs button').forEach(b => b.onclick = () => aller(b.dataset.tab));
 const retour = (tab, txt = 'Retour') => `<button class="leger retour" data-retour="${tab}">← ${txt}</button>`;
 const brancherRetour = () => $$('[data-retour]').forEach(b => b.onclick = () => aller(b.dataset.retour));
 
+// Pastilles des onglets : du nouveau de l'autre depuis ma dernière visite de l'onglet (+ jeux à faire)
+const cleVu = () => 'bulle_vu_' + (S.acc?.moi?.nom || '');
+const vus = () => { try { return JSON.parse(localStorage.getItem(cleVu()) || '{}'); } catch { return {}; } };
+function marquerVu(tab) { const v = vus(); v[tab] = Date.now(); if (tab === 'journal') v.journal = Date.now(); try { localStorage.setItem(cleVu(), JSON.stringify(v)); } catch {} }
+function majPastilles() {
+  if (!S.acc) return;
+  const act = S.acc.activite || {}, v = vus(), j = S.acc.jeux || {}, nouveau = t => act[t] && Date.parse(act[t]) > (v[t] || 0);
+  const etat = { jour: nouveau('jour'), jeux: nouveau('jeux') || !!(j.quiz || j.blind || !j.wordle_fini || S.acc.duo?.a_moi), avoir: nouveau('avoir'), nous: nouveau('nous') };
+  etat.journal = ['jour', 'jeux', 'avoir', 'nous'].some(t => act[t] && Date.parse(act[t]) > (v.journal || 0));
+  for (const [t, on] of Object.entries(etat)) { const p = $(`#tabs [data-tab="${t}"] .pastille`); if (p) p.hidden = !on || S.tab === t; }
+  const n = Object.values(etat).filter(Boolean).length;
+  try { n ? navigator.setAppBadge?.(n).catch(() => {}) : navigator.clearAppBadge?.().catch(() => {}); } catch {}
+}
+setInterval(() => { if (!document.hidden && connecte()) chargerAccueil().catch(() => {}); }, 60000);
+
 async function chargerAccueil() {
   S.acc = await api('accueil');
-  const j = S.acc.jeux, n = j.quiz + j.blind + (j.wordle_fini ? 0 : 1);
-  $('#tabs .pastille').hidden = !n;
+  majPastilles();
   return S.acc;
 }
 
@@ -255,7 +269,7 @@ async function vueWordle() {
       const r = await essai(() => api('wordle_essai', { mot: saisie }));
       if (!r) return;
       w = r; saisie = ''; anime = w.essais.length - 1;
-      if (w.fini) { $('#tabs .pastille').hidden = true; toast(w.gagne ? 'Trouvé ! 🎉' : 'Dommage…'); }
+      if (w.fini) { S.acc && (S.acc.jeux.wordle_fini = true); majPastilles(); toast(w.gagne ? 'Trouvé ! 🎉' : 'Dommage…'); }
     } else if (saisie.length < 5) saisie += k;
     else return;
     if (k !== '⏎') {   // une lettre : on ne touche qu'aux cases de la rangée en cours
