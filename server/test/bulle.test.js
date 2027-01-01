@@ -145,7 +145,7 @@ test('à voir ensemble : ajout, note cachée tant qu’on n’a pas noté, accor
   await assert.rejects(db.avoirAjouter(A, { titre: 'X', lien: 'http://pas-sur' }), /https/);
   await db.avoirNoter(B, { id, note: 5, avis: 'Chef-d’œuvre' });
   let x = (await db.avoirListe(A)).find(i => i.id === id);
-  assert.equal(x.sa_note, '🔒'); assert.equal(x.son_avis, null); assert.equal(x.statut, 'vu');
+  assert.equal(x.sa_note, '🔒'); assert.equal(x.son_avis, null); assert.equal(x.statut, 'a_voir');   // noter ne déplace pas
   await db.avoirNoter(A, { id, note: 5 });
   x = (await db.avoirListe(A)).find(i => i.id === id);
   assert.equal(x.sa_note, 5); assert.equal(x.son_avis, 'Chef-d’œuvre');

@@ -391,10 +391,12 @@ async function vueAvoir(ajout = false) {
     return;
   }
   const liste = await essai(() => api('avoir_liste')); if (!liste || S.tab !== 'avoir') return;
-  const filtre = S.filtreAvoir || 'a_voir', groupes = { a_voir: 'À faire', en_cours: 'En cours', vu: 'Fait', a_refaire: 'À refaire' };
-  const n = k => liste.filter(x => x.statut === k).length, vus = liste.filter(x => x.statut === filtre);
+  const filtre = S.filtreAvoir === 'a_refaire' ? 'vu' : S.filtreAvoir || 'a_voir', groupes = { a_voir: 'À faire', en_cours: 'En cours', vu: 'Fait' };
+  const col = k => k === 'vu' ? ['vu', 'a_refaire'] : [k], n = k => liste.filter(x => col(k).includes(x.statut)).length;
+  const sousFait = S.sousFait || 'tout', vus = liste.filter(x => col(filtre === 'a_refaire' ? 'vu' : filtre).includes(x.statut) && (filtre !== 'vu' || sousFait === 'tout' || x.statut === sousFait))
+    .sort((p, q) => (q.statut === 'a_refaire') - (p.statut === 'a_refaire'));
   const carte = x => `<article class="carte avoir" data-id="${x.id}">
-    <div class="ligne entre"><span class="badge-cat" style="margin:0">${GENRES[x.genre] || GENRES.autre}</span><span class="doux">ajouté par ${x.de_moi ? 'toi' : nomLui}</span></div>
+    <div class="ligne entre"><span class="badge-cat" style="margin:0">${GENRES[x.genre] || GENRES.autre}${x.statut === 'a_refaire' ? ' · 🔁 À refaire' : ''}</span><span class="doux">ajouté par ${x.de_moi ? 'toi' : nomLui}</span></div>
     <h3 style="margin-top:8px">${e(x.titre)}</h3>
     ${x.lien ? `<a class="doux" href="${e(x.lien)}" target="_blank" rel="noopener">↗ ${e(x.lien.replace(/^https:\/\/(www\.)?/, '').slice(0, 40))}</a>` : ''}
     ${x.statut === 'vu' || x.statut === 'a_refaire' || x.ma_note != null || x.sa_note != null ? `<div class="notes">
@@ -409,19 +411,21 @@ async function vueAvoir(ajout = false) {
       <input name="avis" maxlength="300" placeholder="Ton avis en une phrase (facultatif)" value="${e(x.mon_avis || '')}"><button class="plein">Enregistrer ma note</button></form>
   </article>`;
   app.innerHTML = `<div class="pile apparait"><div class="ligne entre"><h1>À faire ensemble</h1><button id="nouv">+ Ajouter</button></div>
-    <div class="onglets-entree" style="grid-template-columns:repeat(4,1fr)">${Object.entries(groupes).map(([k, v]) => `<button data-f="${k}" class="${k === filtre ? 'actif' : ''}">${v} (${n(k)})</button>`).join('')}</div>
+    <div class="onglets-entree" style="grid-template-columns:repeat(3,1fr)">${Object.entries(groupes).map(([k, v]) => `<button data-f="${k}" class="${k === filtre ? 'actif' : ''}">${v} (${n(k)})</button>`).join('')}</div>
+    ${filtre === 'vu' ? `<div class="sous-fait">${[['tout', 'Tout'], ['a_refaire', '🔁 À refaire'], ['vu', '✅ Fait une fois']].map(([k, t]) => `<button class="${k === sousFait ? 'actif' : ''}" data-sf="${k}">${t} (${k === 'tout' ? n('vu') : liste.filter(x => x.statut === k).length})</button>`).join('')}</div>` : ''}
     ${vus.length ? vus.map(carte).join('') : `<div class="vide"><div class="ic">✨</div>${filtre === 'vu' ? 'Rien de fait pour l’instant. Notez ce que vous finissez !' : 'Ajoutez des films, séries, jeux vidéo, restos, sorties (parc d’attractions, concert…) ou voyages à faire ensemble.'}</div>`}
   </div>`;
   $('#nouv').onclick = () => vueAvoir(true);
   $$('[data-f]').forEach(b => b.onclick = () => { S.filtreAvoir = b.dataset.f; vueAvoir(); });
+  $$('[data-sf]').forEach(b => b.onclick = () => { S.sousFait = b.dataset.sf; vueAvoir(); });
   $$('.avoir').forEach(c => {
     const id = c.dataset.id, x = liste.find(i => i.id === id), form = $('.form-note', c); let note = x.ma_note || 0;
     const peindre = () => $$('[data-n]', c).forEach(b => b.classList.toggle('on', +b.dataset.n <= note));
     peindre();
-    $$('[data-statut]', c).forEach(b => b.addEventListener('click', () => essai(async () => { const st = b.dataset.statut; await api('avoir_statut', { id, statut: st }); toast(st === 'en_cours' ? 'C’est parti !' : 'Déplacé'); S.filtreAvoir = st; vueAvoir(); })));
+    $$('[data-statut]', c).forEach(b => b.addEventListener('click', () => essai(async () => { const st = b.dataset.statut; await api('avoir_statut', { id, statut: st }); toast(st === 'en_cours' ? 'C’est parti !' : 'Déplacé'); S.filtreAvoir = st === 'a_refaire' ? 'vu' : st; vueAvoir(); })));
     $('[data-noter]', c).onclick = () => { form.hidden = !form.hidden; };
     $$('[data-n]', c).forEach(b => b.onclick = () => { note = +b.dataset.n; peindre(); });
-    form.onsubmit = ev => { ev.preventDefault(); if (!note) return toast('Choisis une note'); essai(async () => { await api('avoir_noter', { id, note, avis: form.avis.value }); toast('Noté ⭐'); S.filtreAvoir = S.filtreAvoir === 'a_refaire' ? 'a_refaire' : 'vu'; vueAvoir(); }); };
+    form.onsubmit = ev => { ev.preventDefault(); if (!note) return toast('Choisis une note'); essai(async () => { await api('avoir_noter', { id, note, avis: form.avis.value }); toast('Noté ⭐'); vueAvoir(); }); };
     $('[data-suppr]', c)?.addEventListener('click', ev => { if (!ev.target.dataset.ok) { ev.target.dataset.ok = 1; ev.target.textContent = 'Sûr ?'; return; } essai(async () => { await api('avoir_supprimer', { id }); vueAvoir(); }); });
   });
 }
@@ -467,7 +471,7 @@ async function vueJournal(plus = false) {
   };
   app.innerHTML = `<div class="pile apparait"><h1>Journal</h1>
     <section class="carte rose"><div class="etiquette">Aperçu</div>
-      <div class="compte" style="grid-template-columns:repeat(4,1fr)"><div><b>${b.serie}</b><span>jours de suite 🔥</span></div>
+      <div class="compte" style="grid-template-columns:repeat(3,1fr)"><div><b>${b.serie}</b><span>jours de suite 🔥</span></div>
       <div><b>${b.meilleureSerie}</b><span>meilleure série</span></div><div><b>${b.joursEnsemble}</b><span>questions à deux</span></div></div>
       <p class="doux" style="text-align:center;margin-top:8px">${b.ensemble != null ? `${b.ensemble} jours ensemble · ` : ''}${b.avoir.vus} vu${b.avoir.vus > 1 ? 's' : ''} ensemble · ${P.moi.mots + P.lui.mots} petit${P.moi.mots + P.lui.mots > 1 ? 's' : ''} mot${P.moi.mots + P.lui.mots > 1 ? 's' : ''}</p></section>
 
