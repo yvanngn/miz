@@ -27,6 +27,7 @@ export const NOTIFS = {
   jeux: { nom: 'Un blind test reçu, son score au mot du jour', defaut: true },
   avoir: { nom: 'La liste « À faire » : ajouts et notes', defaut: true },
   calendrier: { nom: 'Le calendrier : un moment ajouté ou modifié', defaut: true },
+  nouveau_jour: { nom: 'Le matin (8 h) : nouvelle question, Wordle et quiz du jour', defaut: true },
   rappel: { nom: 'Le rappel du soir (20 h 30) si tu n’as pas répondu', defaut: true },
 };
 const GENRES = ['film', 'serie', 'anime', 'jeu', 'livre', 'resto', 'activite', 'voyage', 'autre'];
@@ -432,6 +433,10 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       if (heure >= '09:00') for (const m of membres) {
         const r = await one('select count(*)::int as n from bulle_mots where couple_id = $1 and auteur_id <> $2 and ouvrir_le = $3', [m.couple_id, m.id, j]);
         if (r.n && prefs(m).mot && await fait(m, 'mot_scelle')) { await notifier(m, 'mot', '💌 Un mot scellé s’ouvre aujourd’hui', 'Viens le lire !'); envoyes.push(['mot_scelle', m.nom]); }
+      }
+      if (heure >= '08:00') for (const m of membres) {
+        if (!prefs(m).nouveau_jour || !(await fait(m, 'nouveau_jour'))) continue;
+        await notifier(m, 'nouveau_jour', '☀️ Nouveau jour, nouveaux jeux', `${questionDuJour(j)} · Wordle et quiz du jour t’attendent.`); envoyes.push(['nouveau_jour', m.nom]);
       }
       return envoyes;
     },

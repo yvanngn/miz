@@ -170,7 +170,9 @@ test('notifications : envoi à l’autre, réglages, abonnement périmé, rappel
   await assert.rejects(dbp.pushTest(A), /Aucun appareil/);
   // rappel du soir : B n'a pas répondu aujourd'hui
   horloge += 5 * 86400000; envois.length = 0;
-  assert.deepEqual(await dbp.tachesDuJour('20:29'), []);
+  assert.deepEqual(await dbp.tachesDuJour('07:59'), []);
+  const matin = await dbp.tachesDuJour('20:29'); assert.ok(matin.length && matin.every(([q]) => q === 'nouveau_jour'));
+  assert.deepEqual(await dbp.tachesDuJour('20:29'), []);   // une seule fois par jour
   const r1 = await dbp.tachesDuJour('20:31'), r2 = await dbp.tachesDuJour('20:45');
   assert.ok(r1.some(([q, n]) => q === 'rappel' && n === 'Lou')); assert.ok(!r2.some(([q, n]) => q === 'rappel' && n === 'Lou'));
   assert.ok(envois.some(([, c]) => /question du jour/.test(c.titre)));

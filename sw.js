@@ -19,6 +19,9 @@ self.addEventListener('push', e => {
   e.waitUntil(self.registration.showNotification(d.titre || 'Pour nous', {
     body: d.texte || '', icon: base + 'icons/icon-192.png', badge: base + 'icons/badge-96.png',
     tag: d.type || 'pour-nous', renotify: true, data: { url: base + '#' + (d.onglet || 'jour') },
+  }).then(async () => {   // pastille sur l'icône : nombre de nouveautés pas encore vues
+    const n = (await self.registration.getNotifications()).length;
+    if (self.navigator.setAppBadge) await self.navigator.setAppBadge(n || 1).catch(() => {});
   }));
 });
 

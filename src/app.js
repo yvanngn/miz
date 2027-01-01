@@ -629,5 +629,7 @@ function demarrer() {
   if (h) history.replaceState(null, '', location.pathname);
 }
 // Rafraîchit l'écran du jour quand on revient sur l'application (l'autre a peut-être répondu)
+const effacerPastille = () => { if (document.hidden) return; navigator.clearAppBadge?.().catch(() => {}); navigator.serviceWorker?.getRegistration().then(r => r?.getNotifications().then(l => l.forEach(n => n.close()))).catch(() => {}); };
+effacerPastille(); document.addEventListener('visibilitychange', effacerPastille);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && connecte() && S.tab === 'jour' && !$('textarea:focus, input:focus')) vueJour(); });
 demarrer();
