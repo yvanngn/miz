@@ -228,9 +228,9 @@ async function vueDuo() {
     ${bandeau}<div class="duo-grille">${cartes}</div>
     <p class="doux" style="font-size:12px">Contour vert = agent sur ta clé, ☠ = assassin. Carte pleine verte = agent trouvé. Point gris = carte grise déjà touchée.</p>
     ${d.histo?.length ? `<section class="carte pile"><div class="etiquette">Historique de la partie</div>${histoDuo(d.histo, nomLui)}</section>` : ''}
-    ${d.passees?.length ? `<section class="carte pile"><div class="etiquette">Nos parties · ${d.bilan.gagnees} gagnée${d.bilan.gagnees > 1 ? 's' : ''}, ${d.bilan.perdues} perdue${d.bilan.perdues > 1 ? 's' : ''}</div>
+    ${d.passees?.length ? `<details class="carte pile nos-parties"><summary class="etiquette">Nos parties · ${d.bilan.gagnees} gagnée${d.bilan.gagnees > 1 ? 's' : ''}, ${d.bilan.perdues} perdue${d.bilan.perdues > 1 ? 's' : ''}</summary>
       ${d.passees.map(x => `<details class="partie-duo"><summary><span>${x.etat === 'gagne' ? '🎉 Gagnée' : x.etat === 'abandon' ? '🏳️ Abandonnée' : '💀 Perdue'} · ${x.agents}/15 agents · ${x.indices} indice${x.indices > 1 ? 's' : ''}</span><span class="doux">${e(new Date(x.le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }))}</span></summary>
-        ${x.histo.length ? histoDuo(x.histo, nomLui) : '<p class="doux">Pas d’historique détaillé pour cette partie.</p>'}</details>`).join('')}</section>` : ''}
+        ${x.histo.length ? histoDuo(x.histo, nomLui) : '<p class="doux">Pas d’historique détaillé pour cette partie.</p>'}</details>`).join('')}</details>` : ''}
     ${regles}<button class="leger" id="nouv">${fini ? '🕵️ Nouvelle partie' : 'Abandonner et recommencer'}</button></div>`;
   $('#find')?.addEventListener('submit', ev => { ev.preventDefault(); const f = ev.target; essai(async () => { await api('duo_indice', { mot: f.mot.value, nombre: f.nombre.value }); toast('Indice envoyé 🕵️'); vueDuo(); }); });
   $('#passer')?.addEventListener('click', () => essai(async () => { await api('duo_deviner', { passer: true }); vueDuo(); }));

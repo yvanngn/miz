@@ -367,3 +367,7 @@ button.refaire.oui { color: var(--or-clair); border-color: var(--or); background
 .partie-duo { border-top: 1px solid #3b3026; padding-top: 8px; }
 .partie-duo summary { display: flex; justify-content: space-between; gap: 8px; cursor: pointer; font-size: 14px; }
 .partie-duo .histo-duo { margin-top: 8px; }
+.nos-parties > summary { cursor: pointer; list-style: none; }
+.nos-parties > summary::after { content: ' ▾'; }
+.nos-parties[open] > summary::after { content: ' ▴'; }
+.nos-parties[open] > summary { margin-bottom: 8px; }
