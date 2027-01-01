@@ -207,3 +207,4 @@ create table if not exists bulle_duo (
   updated_at timestamptz not null default now()
 );
 create index if not exists bulle_duo_couple on bulle_duo(couple_id, created_at desc);
+alter table bulle_duo add column if not exists histo jsonb not null default '[]';   -- [{ t: indice|carte|stop, par, mot, nombre, i, c, a }]

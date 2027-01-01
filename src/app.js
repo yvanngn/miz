@@ -205,6 +205,12 @@ async function vueDuo() {
     <div class="ligne entre doux"><span>🕵️ Agents ${d.trouves}/${d.total}</span><span>⏳ Indices restants : ${d.tours}</span></div>
     ${bandeau}<div class="duo-grille">${cartes}</div>
     <p class="doux" style="font-size:12px">Contour vert = agent sur ta clé, ☠ = assassin. Carte pleine verte = agent trouvé. Point gris = carte grise déjà touchée.</p>
+    ${d.histo?.length ? `<section class="carte pile"><div class="etiquette">Historique de la partie</div><ol class="histo-duo">${d.histo.slice().reverse().map(h => {
+      const qui = h.par_moi ? 'Toi' : nomLui, quand = new Date(h.a).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+      const txt = h.t === 'indice' ? `💬 ${qui} : indice <b>« ${e(h.mot)} » ${h.nombre}</b>`
+        : h.t === 'stop' ? `✋ ${qui} arrête le tour`
+        : `${h.c === 'V' ? '🟢' : h.c === 'N' ? '💀' : '⚪'} ${qui} touche <b>${e(h.mot)}</b> : ${h.c === 'V' ? 'agent !' : h.c === 'N' ? 'assassin…' : 'passant, fin du tour'}`;
+      return `<li class="${h.t === 'indice' ? 'h-ind' : ''}"><span>${txt}</span><span class="doux">${e(quand)}</span></li>`; }).join('')}</ol></section>` : ''}
     ${regles}<button class="leger" id="nouv">${fini ? '🕵️ Nouvelle partie' : 'Abandonner et recommencer'}</button></div>`;
   $('#find')?.addEventListener('submit', ev => { ev.preventDefault(); const f = ev.target; essai(async () => { await api('duo_indice', { mot: f.mot.value, nombre: f.nombre.value }); toast('Indice envoyé 🕵️'); vueDuo(); }); });
   $('#passer')?.addEventListener('click', () => essai(async () => { await api('duo_deviner', { passer: true }); vueDuo(); }));

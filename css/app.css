@@ -360,3 +360,7 @@ button.duo-c.cle-N { border-color: #000; background-image: repeating-linear-grad
 .sous-fait button.actif { color: var(--or-clair); border-color: var(--or); }
 button.refaire { min-height: 34px; padding: 4px 12px; font-size: 13px; margin-top: 8px; background: rgba(0,0,0,.3); border: 1px solid #4a3b2c; box-shadow: none; color: var(--doux); }
 button.refaire.oui { color: var(--or-clair); border-color: var(--or); background: rgba(163,38,42,.35); }
+.histo-duo { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
+.histo-duo li { display: flex; justify-content: space-between; gap: 10px; }
+.histo-duo li .doux { font-size: 12px; white-space: nowrap; }
+.histo-duo li.h-ind { border-top: 1px solid #3b3026; padding-top: 6px; }

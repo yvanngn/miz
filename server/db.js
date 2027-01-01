@@ -430,7 +430,8 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       const fini = p.etat !== 'jeu';
       return { id: p.id, mots: p.mots, etat: p.etat, tours: p.tours, indice: p.indice, nombre: p.nombre,
         donneur_moi: p.donneur === moi.id, ma_cle: maCle, sa_cle: fini ? saCle : null,
-        revel: p.revel.map(r => ({ i: r.i, c: r.c, par_moi: r.par === moi.id })), trouves: verts.size, total,
+        revel: p.revel.map(r => ({ i: r.i, c: r.c, par_moi: r.par === moi.id })),
+        histo: (p.histo || []).map(h => ({ ...h, par: undefined, par_moi: h.par === moi.id })), trouves: verts.size, total,
         mes_verts_restants: maCle.filter((c, i) => c === 'V' && !verts.has(i)).length,
         ses_verts_restants: saCle.filter((c, i) => c === 'V' && !verts.has(i)).length };
     },
@@ -452,7 +453,7 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       mot = txt(mot, 40); nombre = Math.max(0, Math.min(9, parseInt(nombre, 10) || 0));
       if (!mot || /\s/.test(mot)) throw new Refus('Un seul mot pour l’indice');
       if (p.mots.some(m => simple(m) === simple(mot))) throw new Refus('L’indice ne peut pas être un mot de la grille');
-      await q('update bulle_duo set indice = $2, nombre = $3, updated_at = now() where id = $1', [p.id, mot, nombre]);
+      await q("update bulle_duo set indice = $2, nombre = $3, histo = histo || $4::jsonb, updated_at = now() where id = $1", [p.id, mot, nombre, JSON.stringify([{ t: 'indice', par: moi.id, mot, nombre, a: new Date(now()).toISOString() }])]);
       await prevenir(moi, 'jeux', `🕵️ Indice de ${moi.nom} : ${mot} ${nombre}`, 'À toi de trouver les agents !', 'jeux');
       return this.duoEtat(moi);
     },
@@ -479,8 +480,9 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
         if (!reste(p.cles[donneur])) donneur = donneur === moi.id ? lui.id : moi.id;
         if (tours <= 0) etat = 'perdu';
       }
-      await q('update bulle_duo set revel = $2, etat = $3, donneur = $4, indice = $5, nombre = $6, tours = $7, updated_at = now() where id = $1',
-        [p.id, JSON.stringify(revel), etat, donneur, indice, nombre, tours]);
+      const h = { t: passer ? 'stop' : 'carte', par: moi.id, a: new Date(now()).toISOString(), ...(passer ? {} : { i, mot: p.mots[i], c: res }) };
+      await q('update bulle_duo set revel = $2, etat = $3, donneur = $4, indice = $5, nombre = $6, tours = $7, histo = histo || $8::jsonb, updated_at = now() where id = $1',
+        [p.id, JSON.stringify(revel), etat, donneur, indice, nombre, tours, JSON.stringify([h])]);
       if (etat !== 'jeu') await prevenir(moi, 'jeux', etat === 'gagne' ? '🕵️ Mission réussie ! 🎉' : '🕵️ Mission échouée…', etat === 'gagne' ? 'Tous les agents sont trouvés.' : res === 'N' ? `${moi.nom} a touché un assassin.` : 'Plus de tours.', 'jeux');
       else if (finTour) await prevenir(moi, 'jeux', '🕵️ À toi de donner un indice', `${moi.nom} a fini son tour.`, 'jeux');
       return { ...(await this.duoEtat(moi)), res };

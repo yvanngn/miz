@@ -211,10 +211,11 @@ test('duo d’espions : clés cachées, indice, agents, assassin', async () => {
   await db.duoIndice(A, { mot: 'Magie', nombre: 2 });
   const v = p.ma_cle.indexOf('V'), g = p.ma_cle.indexOf('G');
   let r = await db.duoDeviner(B, { i: v }); assert.equal(r.res, 'V'); assert.equal(r.trouves, 1);
+  assert.deepEqual(r.histo.map(h => h.t), ['indice', 'carte']); assert.ok(r.histo[1].par_moi && r.histo[1].mot === p.mots[v]);
   await assert.rejects(db.duoDeviner(B, { i: v }), /déjà/);
   r = await db.duoDeviner(B, { i: g }); assert.equal(r.res, 'G'); assert.equal(r.tours, 8); assert.ok(r.donneur_moi);   // B donne maintenant
   await db.duoIndice(B, { mot: 'Forêt', nombre: 1 });
-  const n = pb.ma_cle.indexOf('N'); r = await db.duoDeviner(A, { i: n }); assert.equal(r.etat, 'perdu'); assert.ok(r.sa_cle);
+  const n = pb.ma_cle.findIndex((c, k) => c === 'N' && k !== v); r = await db.duoDeviner(A, { i: n }); assert.equal(r.etat, 'perdu'); assert.ok(r.sa_cle);
 });
 
 test('comptes par défaut : Yvan et Céline, code choisi à la première entrée', async () => {
