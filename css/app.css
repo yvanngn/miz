@@ -358,3 +358,5 @@ button.duo-c.cle-N { border-color: #000; background-image: repeating-linear-grad
 .sous-fait { display: flex; gap: 6px; flex-wrap: wrap; }
 .sous-fait button { min-height: 34px; padding: 4px 10px; font-size: 12px; background: rgba(0,0,0,.3); border: 1px solid #4a3b2c; box-shadow: none; color: var(--doux); }
 .sous-fait button.actif { color: var(--or-clair); border-color: var(--or); }
+button.refaire { min-height: 34px; padding: 4px 12px; font-size: 13px; margin-top: 8px; background: rgba(0,0,0,.3); border: 1px solid #4a3b2c; box-shadow: none; color: var(--doux); }
+button.refaire.oui { color: var(--or-clair); border-color: var(--or); background: rgba(163,38,42,.35); }

@@ -406,7 +406,8 @@ async function vueAvoir(ajout = false) {
     <div class="ligne actions-avoir">
       <button data-noter>${x.ma_note != null ? '✏️ Ma note' : '⭐ Noter'}</button>
       ${x.de_moi ? '<button class="leger" data-suppr>Retirer</button>' : ''}</div>
-    <div class="deplacer"><span class="doux">Déplacer vers</span>${[['a_voir', '📌 À faire'], ['en_cours', '▶ En cours'], ['vu', '✅ Fait'], ['a_refaire', '🔁 À refaire']].filter(([k]) => k !== x.statut).map(([k, t]) => `<button class="contour" data-statut="${k}">${t}</button>`).join('')}</div>
+    ${x.statut === 'vu' || x.statut === 'a_refaire' ? `<button class="refaire ${x.statut === 'a_refaire' ? 'oui' : ''}" data-statut="${x.statut === 'a_refaire' ? 'vu' : 'a_refaire'}">${x.statut === 'a_refaire' ? '🔁 À refaire ✓' : '🔁 À refaire ?'}</button>` : ''}
+    <div class="deplacer"><span class="doux">Déplacer vers</span>${[['a_voir', '📌 À faire'], ['en_cours', '▶ En cours'], ['vu', '✅ Fait']].filter(([k]) => k !== (x.statut === 'a_refaire' ? 'vu' : x.statut)).map(([k, t]) => `<button class="contour" data-statut="${k}">${t}</button>`).join('')}</div>
     <form class="pile form-note" hidden><div class="etoiles-choix">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-n="${i}">★</button>`).join('')}</div>
       <input name="avis" maxlength="300" placeholder="Ton avis en une phrase (facultatif)" value="${e(x.mon_avis || '')}"><button class="plein">Enregistrer ma note</button></form>
   </article>`;
@@ -422,7 +423,7 @@ async function vueAvoir(ajout = false) {
     const id = c.dataset.id, x = liste.find(i => i.id === id), form = $('.form-note', c); let note = x.ma_note || 0;
     const peindre = () => $$('[data-n]', c).forEach(b => b.classList.toggle('on', +b.dataset.n <= note));
     peindre();
-    $$('[data-statut]', c).forEach(b => b.addEventListener('click', () => essai(async () => { const st = b.dataset.statut; await api('avoir_statut', { id, statut: st }); toast(st === 'en_cours' ? 'C’est parti !' : 'Déplacé'); S.filtreAvoir = st === 'a_refaire' ? 'vu' : st; vueAvoir(); })));
+    $$('[data-statut]', c).forEach(b => b.addEventListener('click', () => essai(async () => { const st = b.dataset.statut; await api('avoir_statut', { id, statut: st }); toast(st === 'en_cours' ? 'C’est parti !' : st === 'a_refaire' ? 'À refaire 🔁' : 'C’est noté'); S.filtreAvoir = st === 'a_refaire' ? 'vu' : st; vueAvoir(); })));
     $('[data-noter]', c).onclick = () => { form.hidden = !form.hidden; };
     $$('[data-n]', c).forEach(b => b.onclick = () => { note = +b.dataset.n; peindre(); });
     form.onsubmit = ev => { ev.preventDefault(); if (!note) return toast('Choisis une note'); essai(async () => { await api('avoir_noter', { id, note, avis: form.avis.value }); toast('Noté ⭐'); vueAvoir(); }); };
