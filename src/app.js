@@ -7,7 +7,7 @@ const app = $('#app'), tabs = $('#tabs');
 const e = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const nl = s => e(s).replace(/\n/g, '<br>');
 const HUMEURS = ['🥰', '😊', '😌', '🥱', '😔', '😤', '🤒', '🤩'];
-const EMOJIS = ['🗡️', '🔮', '🛡️', '🏹', '🐉', '🦉', '🌙', '🦊', '🐻', '🐼', '🐱', '🐶', '🐰', '🦁', '🐸', '🐧', '🦄', '🌻', '🌙'];
+const EMOJIS = ['🛡️', '🗡️', '⚔️', '🏹', '🪓', '🔱', '🔮', '🪄', '📜', '🧪', '🌿', '🍄', '🌙', '⭐', '🔥', '💎', '👑', '🏰', '🐉', '🐺', '🦉', '🦅', '🦄', '🐈‍⬛', '🧝', '🧝‍♀️', '🧙', '🧙‍♀️', '🧚', '🧛', '🧌', '💀'];
 const S = { acc: null, tab: 'jour' };
 
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2400); }
