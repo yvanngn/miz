@@ -45,7 +45,7 @@ function aller(tab, sous) {
   S.tab = tab; S.sous = sous || null;
   $$('#tabs button').forEach(b => b.classList.toggle('actif', b.dataset.tab === tab));
   window.scrollTo(0, 0);
-  ({ jour: vueJour, jeux: vueJeux, journal: vueJournal, avoir: vueAvoir, nous: vueNous, arcade: vueArcade })[tab]();
+  ({ jour: vueJour, jeux: vueJeux, journal: vueJournal, avoir: vueAvoir, nous: vueNous })[tab]();
 }
 $$('#tabs button').forEach(b => b.onclick = () => aller(b.dataset.tab));
 const retour = (tab, txt = 'Retour') => `<button class="leger retour" data-retour="${tab}">← ${txt}</button>`;
@@ -146,14 +146,23 @@ async function vueJeux() {
   if (S.sous === 'wordle') return vueWordle();
   if (S.sous === 'quiz') return vueQuiz();
   if (S.sous === 'blind') return vueBlind();
+  if (S.sous === 'duo') return vueDuo();
   const [a, sc] = await Promise.all([essai(chargerAccueil), essai(() => api('scores'))]); if (!a || S.tab !== 'jeux') return;
   const j = a.jeux, lui = a.lui;
   const ligne = (t, f) => `<span>${t}</span><b>${f(sc.moi)}</b><b>${sc.lui ? f(sc.lui) : '–'}</b>`;
   app.innerHTML = `<div class="pile apparait"><h1>Jeux</h1>
+    <div class="etiquette">Chaque jour</div>
     <div class="tuiles">
       <button class="tuile large" data-jeu="wordle"><span class="ic">🟩</span><div><b>Le mot du jour</b><div class="doux">${j.wordle_fini ? 'Fait ! Reviens demain' : 'Le même mot pour vous deux, 6 essais'}</div></div>${j.wordle_fini ? '' : '<i class="badge">1</i>'}</button>
       <button class="tuile" data-jeu="quiz"><span class="ic">🧠</span><div><b>Quiz du jour</b><div class="doux">Culture générale</div></div>${j.quiz ? `<i class="badge">${j.quiz}</i>` : ''}</button>
-      <button class="tuile" data-jeu="blind"><span class="ic">🎧</span><div><b>Blind test</b><div class="doux">Devine le morceau</div></div>${j.blind ? `<i class="badge">${j.blind}</i>` : ''}</button>
+    </div>
+    <div class="etiquette">L’un pour l’autre</div>
+    <div class="tuiles">
+      <button class="tuile large" data-jeu="blind"><span class="ic">🎧</span><div><b>Blind test</b><div class="doux">Envoie un morceau, l’autre le devine</div></div>${j.blind ? `<i class="badge">${j.blind}</i>` : ''}</button>
+    </div>
+    <div class="etiquette">Ensemble, en équipe</div>
+    <div class="tuiles">
+      <button class="tuile large" data-jeu="duo"><span class="ic">🕵️</span><div><b>Duo d’espions</b><div class="doux">${duoTexte(a.duo)}</div></div>${a.duo?.a_moi ? '<i class="badge">!</i>' : ''}</button>
     </div>
     ${sc ? `<section class="carte pile"><div class="etiquette">Tableau des scores</div>
       <div class="scores"><span></span><span class="t">${e(a.moi.emoji)} Toi</span><span class="t">${lui ? e(lui.emoji) + ' ' + e(lui.nom) : ''}</span>
@@ -163,6 +172,45 @@ async function vueJeux() {
       ${ligne('Morceaux devinés', s => `${s.blind_ok}/${s.blind_nb}`)}</div></section>` : ''}
   </div>`;
   $$('[data-jeu]').forEach(b => b.onclick = () => aller('jeux', b.dataset.jeu));
+}
+
+// Duo d'espions (coopératif, façon Codenames Duo)
+const duoTexte = d => !d ? 'Coopératif : trouvez les 15 agents à deux' : d.etat !== 'jeu' ? (d.etat === 'gagne' ? 'Mission réussie ! Nouvelle partie ?' : 'Mission échouée. Nouvelle partie ?')
+  : d.a_moi ? (d.donneur_moi ? 'À toi de donner un indice' : 'À toi de deviner') : 'On attend l’autre…';
+async function vueDuo() {
+  const d = await essai(() => api('duo')); if (S.tab !== 'jeux' || S.sous !== 'duo') return;
+  const a = await essai(chargerAccueil), nomLui = e(a?.lui?.nom || 'ta moitié');
+  const regles = `<details class="carte"><summary><b>Comment on joue ?</b></summary><div class="pile" style="margin-top:8px">
+    <p>Vous êtes une équipe. Chacun voit sa propre clé : <b class="k-v">9 agents verts</b>, <b class="k-n">3 assassins noirs</b>, le reste en gris. Vos clés sont différentes !</p>
+    <p>À tour de rôle, l’un donne <b>un mot et un nombre</b> pour faire deviner ses agents verts. L’autre touche les cartes : vert = bravo, on continue ; gris = fin du tour ; noir = mission perdue.</p>
+    <p>Trouvez les <b>15 agents</b> en <b>9 indices</b> maximum.</p></div></details>`;
+  if (!d) {
+    app.innerHTML = `<div class="pile apparait">${retour('jeux', 'Jeux')}<h1>Duo d’espions</h1>${regles}<button class="plein" id="nouv">🕵️ Lancer une partie</button></div>`;
+    $('#nouv').onclick = () => essai(async () => { await api('duo_nouvelle'); vueDuo(); }); return;
+  }
+  const fini = d.etat !== 'jeu', devine = !fini && !d.donneur_moi && d.indice, donne = !fini && d.donneur_moi && !d.indice;
+  const info = i => { const r = d.revel.filter(x => x.i === i); return { vert: r.some(x => x.c === 'V'), noir: r.some(x => x.c === 'N'), grisMoi: r.some(x => x.c === 'G' && x.par_moi), grisLui: r.some(x => x.c === 'G' && !x.par_moi) }; };
+  const cartes = d.mots.map((m, i) => { const f = info(i), k = d.ma_cle[i], l = d.sa_cle?.[i];
+    const jouable = devine && !f.vert && !f.noir && !f.grisMoi;
+    return `<button class="duo-c ${f.vert ? 'r-v' : f.noir ? 'r-n' : ''} cle-${k}${l ? ' sa-' + l : ''}" data-i="${i}" ${jouable ? '' : 'disabled'}>
+      <span class="dm">${e(m)}</span>${k === 'N' && !f.noir ? '<i class="crane">☠</i>' : ''}${f.grisMoi ? '<i class="jeton moi" title="Gris pour sa clé">·</i>' : ''}${f.grisLui ? '<i class="jeton lui" title="Gris pour ta clé">·</i>' : ''}</button>`; }).join('');
+  const bandeau = fini ? `<div class="carte ${d.etat === 'gagne' ? 'rose' : ''}"><h3>${d.etat === 'gagne' ? '🎉 Mission réussie !' : '💀 Mission échouée'}</h3><p class="doux">${d.trouves}/${d.total} agents trouvés. Les deux clés sont révélées (contour = la sienne).</p></div>`
+    : donne ? `<form id="find" class="carte pile"><div class="etiquette">À toi de donner un indice</div>
+        <p class="doux">Fais deviner tes cartes au contour <b class="k-v">vert</b> (${d.mes_verts_restants} restantes), évite les <b class="k-n">noires</b>.</p>
+        <div class="ligne" style="gap:8px"><input name="mot" required maxlength="40" placeholder="Un seul mot" autocomplete="off" style="flex:1"><input name="nombre" type="number" min="0" max="9" value="2" style="width:70px" inputmode="numeric"></div>
+        <button class="plein">Envoyer l’indice</button></form>`
+    : devine ? `<div class="carte indice-duo"><div class="etiquette">Indice de ${nomLui}</div><h2>${e(d.indice)} <span class="or">${d.nombre}</span></h2><p class="doux">Touche les cartes qui vont avec. Gris = fin du tour.</p><button class="contour plein" id="passer">J’arrête mon tour</button></div>`
+    : `<div class="carte"><p class="doux">${d.indice ? `Ton indice « ${e(d.indice)} ${d.nombre} » est envoyé. ${nomLui} devine…` : `${nomLui} prépare un indice…`}</p></div>`;
+  app.innerHTML = `<div class="pile apparait">${retour('jeux', 'Jeux')}<div class="ligne entre"><h1>Duo d’espions</h1></div>
+    <div class="ligne entre doux"><span>🕵️ Agents ${d.trouves}/${d.total}</span><span>⏳ Indices restants : ${d.tours}</span></div>
+    ${bandeau}<div class="duo-grille">${cartes}</div>
+    <p class="doux" style="font-size:12px">Contour vert = agent sur ta clé, ☠ = assassin. Carte pleine verte = agent trouvé. Point gris = carte grise déjà touchée.</p>
+    ${regles}<button class="leger" id="nouv">${fini ? '🕵️ Nouvelle partie' : 'Abandonner et recommencer'}</button></div>`;
+  $('#find')?.addEventListener('submit', ev => { ev.preventDefault(); const f = ev.target; essai(async () => { await api('duo_indice', { mot: f.mot.value, nombre: f.nombre.value }); toast('Indice envoyé 🕵️'); vueDuo(); }); });
+  $('#passer')?.addEventListener('click', () => essai(async () => { await api('duo_deviner', { passer: true }); vueDuo(); }));
+  $$('.duo-c:not([disabled])').forEach(b => b.onclick = () => essai(async () => { const r = await api('duo_deviner', { i: b.dataset.i });
+    toast(r.res === 'V' ? 'Agent trouvé ! 🟢' : r.res === 'G' ? 'Simple passant… fin du tour' : 'Un assassin ! 💀'); vueDuo(); }));
+  $('#nouv').onclick = ev => { if (!fini && !ev.target.dataset.ok) { ev.target.dataset.ok = 1; ev.target.textContent = 'Sûr ? Appuie encore'; return; } essai(async () => { await api('duo_nouvelle'); vueDuo(); }); };
 }
 
 // Wordle
@@ -476,13 +524,6 @@ function formMoment(ev, jour) {
     <div class="ligne entre"><button type="button" class="leger" id="annulerMom">Annuler</button>${ev ? '<button type="button" class="leger" id="supprMom">Supprimer</button>' : ''}</div></form>`;
 }
 
-// ---------------------------------------------------------------- Mini-jeux (en construction)
-function vueArcade() {
-  app.innerHTML = `<div class="pile apparait"><h1>Mini-jeux</h1>
-    <section class="carte pile construction"><div class="ic">🏗️</div><h3>En construction</h3>
-      <p class="doux">Les forgerons du royaume préparent ici des mini-jeux à deux. Reviens bientôt !</p></section></div>`;
-}
-
 // ---------------------------------------------------------------- Nous
 async function vueNous() {
   const a = S.acc || await essai(chargerAccueil); if (!a) return;
@@ -629,7 +670,7 @@ function brancherNotifs(refaire) {
 function demarrer() {
   if (!connecte()) return entree();
   tabs.hidden = false;
-  const h = location.hash.slice(1); aller(['jour', 'jeux', 'arcade', 'journal', 'avoir', 'nous'].includes(h) ? h : 'jour');
+  const h = location.hash.slice(1); aller(['jour', 'jeux', 'journal', 'avoir', 'nous'].includes(h) ? h : 'jour');
   if (h) history.replaceState(null, '', location.pathname);
 }
 // Rafraîchit l'écran du jour quand on revient sur l'application (l'autre a peut-être répondu)

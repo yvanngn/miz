@@ -191,3 +191,19 @@ create table if not exists bulle_evenements (
   updated_at timestamptz not null default now()
 );
 create index if not exists bulle_evenements_couple on bulle_evenements(couple_id, debut);
+
+-- Duo d'espions (façon Codenames Duo) : 25 mots, une clé par joueur (9 verts, 3 noirs, 13 gris)
+create table if not exists bulle_duo (
+  id uuid primary key default gen_random_uuid(),
+  couple_id uuid not null references bulle_couples(id) on delete cascade,
+  mots text[] not null,
+  cles jsonb not null,            -- { <membre_id>: ['V','N','G', …] } : ce que CE joueur voit
+  donneur uuid,                   -- qui donne l'indice maintenant
+  indice text, nombre int,        -- indice en cours (null = on attend un indice)
+  tours int not null default 9,   -- indices restants
+  revel jsonb not null default '[]',  -- [{ i, par, c }] : carte touchée par « par », couleur selon la clé du donneur
+  etat text not null default 'jeu',   -- jeu | gagne | perdu
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists bulle_duo_couple on bulle_duo(couple_id, created_at desc);

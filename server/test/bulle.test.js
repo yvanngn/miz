@@ -201,6 +201,22 @@ test('blind test : les anciennes réponses refusées sont revalidées au démarr
   assert.ok(r.trouve && r.fini); assert.deepEqual(r.essais, ['mario kart', 'mario bros']);
 });
 
+test('duo d’espions : clés cachées, indice, agents, assassin', async () => {
+  const p = await db.duoNouvelle(A), pb = await db.duoEtat(B);
+  assert.equal(p.mots.length, 25); assert.equal(p.sa_cle, null); assert.equal(pb.sa_cle, null);
+  assert.equal(p.ma_cle.filter(c => c === 'V').length, 9); assert.equal(p.ma_cle.filter(c => c === 'N').length, 3);
+  assert.equal(p.total, 15); assert.ok(p.donneur_moi && !pb.donneur_moi);
+  await assert.rejects(db.duoDeviner(B, { i: 0 }), /indice/);
+  await assert.rejects(db.duoIndice(A, { mot: p.mots[0], nombre: 2 }), /grille/);
+  await db.duoIndice(A, { mot: 'Magie', nombre: 2 });
+  const v = p.ma_cle.indexOf('V'), g = p.ma_cle.indexOf('G');
+  let r = await db.duoDeviner(B, { i: v }); assert.equal(r.res, 'V'); assert.equal(r.trouves, 1);
+  await assert.rejects(db.duoDeviner(B, { i: v }), /déjà/);
+  r = await db.duoDeviner(B, { i: g }); assert.equal(r.res, 'G'); assert.equal(r.tours, 8); assert.ok(r.donneur_moi);   // B donne maintenant
+  await db.duoIndice(B, { mot: 'Forêt', nombre: 1 });
+  const n = pb.ma_cle.indexOf('N'); r = await db.duoDeviner(A, { i: n }); assert.equal(r.etat, 'perdu'); assert.ok(r.sa_cle);
+});
+
 test('comptes par défaut : Yvan et Céline, code choisi à la première entrée', async () => {
   await db.pool.query('truncate bulle_couples cascade'); await db.migrate();
   assert.deepEqual((await db.profils()).map(p => [p.nom, p.pin]), [['Yvan', false], ['Céline', false]]);

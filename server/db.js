@@ -2,7 +2,7 @@
 import pg from 'pg';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { MOTS, pick, questionDuJour, couleurs, proche, quizDuJour, NB_QUIZ } from './contenu.js';
+import { MOTS, pick, questionDuJour, couleurs, proche, quizDuJour, NB_QUIZ, simple, MOTS_DUO } from './contenu.js';
 
 export const COMPTES = [['Yvan', '🛡️'], ['Céline', '🌿']];
 const TITRES = { Yvan: 'Paladin · Elfe de la nuit', 'Céline': 'Druide guérisseuse · Elfe de la nuit' };
@@ -135,6 +135,8 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
         while (jours.has(d)) { serie++; d = veille(d); }
       }
       const prochain = await one('select id, debut::text, fin::text, titre from bulle_evenements where couple_id = $1 and fin >= $2 order by debut limit 1', [c.id, j]);
+      const dp = await one('select etat, donneur, indice from bulle_duo where couple_id = $1 order by created_at desc limit 1', [c.id]);
+      const duo = dp && { etat: dp.etat, donneur_moi: dp.donneur === moi.id, a_moi: dp.etat === 'jeu' && (dp.donneur === moi.id ? !dp.indice : !!dp.indice) };
       const hasard = await one("select id, titre, genre from bulle_avoir where couple_id = $1 and statut = 'a_voir' order by random() limit 1", [c.id]);
       return {
         jour: j,
@@ -146,7 +148,7 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
         mots: mots.map(m => (!m.de_moi && m.ouvrir_le && m.ouvrir_le > j)
           ? { id: m.id, de_moi: false, scelle: true, ouvrir_le: m.ouvrir_le } : m),
         serie,
-        hasard, prochain,
+        hasard, prochain, duo,
         jeux: await this.jeuxEnAttente(moi),
       };
     },
@@ -419,6 +421,72 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       return n;
     },
     // Appelé chaque minute par le serveur : rappel du soir et mots scellés qui s'ouvrent
+    // ---------- Duo d'espions (coopératif, façon Codenames Duo) ----------
+    async duoEtat(moi) {
+      const p = await one('select * from bulle_duo where couple_id = $1 order by created_at desc limit 1', [moi.couple_id]);
+      if (!p) return null;
+      const lui = await autre(moi), maCle = p.cles[moi.id] || [], saCle = lui ? p.cles[lui.id] || [] : [];
+      const verts = new Set(p.revel.filter(r => r.c === 'V').map(r => r.i));
+      const total = new Set([...maCle.keys()].filter(i => maCle[i] === 'V' || saCle[i] === 'V')).size;
+      const fini = p.etat !== 'jeu';
+      return { id: p.id, mots: p.mots, etat: p.etat, tours: p.tours, indice: p.indice, nombre: p.nombre,
+        donneur_moi: p.donneur === moi.id, ma_cle: maCle, sa_cle: fini ? saCle : null,
+        revel: p.revel.map(r => ({ i: r.i, c: r.c, par_moi: r.par === moi.id })), trouves: verts.size, total,
+        mes_verts_restants: maCle.filter((c, i) => c === 'V' && !verts.has(i)).length,
+        ses_verts_restants: saCle.filter((c, i) => c === 'V' && !verts.has(i)).length };
+    },
+    async duoNouvelle(moi) {
+      const lui = await autre(moi); if (!lui) throw new Refus('Il faut être deux');
+      const melange = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+      const mots = melange(MOTS_DUO).slice(0, 25);
+      // répartition officielle : VV×3, VG×5, VN×1, GV×5, NV×1, NN×1, NG×1, GN×1, GG×7 (moi / lui)
+      const paires = melange([...Array(3).fill('VV'), ...Array(5).fill('VG'), 'VN', ...Array(5).fill('GV'), 'NV', 'NN', 'NG', 'GN', ...Array(7).fill('GG')]);
+      const cles = { [moi.id]: paires.map(x => x[0]), [lui.id]: paires.map(x => x[1]) };
+      await q('insert into bulle_duo (couple_id, mots, cles, donneur) values ($1, $2, $3, $4)', [moi.couple_id, mots, JSON.stringify(cles), moi.id]);
+      await prevenir(moi, 'jeux', `🕵️ ${moi.nom} lance une partie de Duo d’espions`, 'Une nouvelle grille vous attend.', 'jeux');
+      return this.duoEtat(moi);
+    },
+    async duoIndice(moi, { mot, nombre }) {
+      const p = await one("select * from bulle_duo where couple_id = $1 order by created_at desc limit 1", [moi.couple_id]);
+      if (!p || p.etat !== 'jeu') throw new Refus('Pas de partie en cours');
+      if (p.donneur !== moi.id || p.indice) throw new Refus('Ce n’est pas à toi de donner un indice');
+      mot = txt(mot, 40); nombre = Math.max(0, Math.min(9, parseInt(nombre, 10) || 0));
+      if (!mot || /\s/.test(mot)) throw new Refus('Un seul mot pour l’indice');
+      if (p.mots.some(m => simple(m) === simple(mot))) throw new Refus('L’indice ne peut pas être un mot de la grille');
+      await q('update bulle_duo set indice = $2, nombre = $3, updated_at = now() where id = $1', [p.id, mot, nombre]);
+      await prevenir(moi, 'jeux', `🕵️ Indice de ${moi.nom} : ${mot} ${nombre}`, 'À toi de trouver les agents !', 'jeux');
+      return this.duoEtat(moi);
+    },
+    async duoDeviner(moi, { i, passer }) {
+      const p = await one("select * from bulle_duo where couple_id = $1 order by created_at desc limit 1", [moi.couple_id]);
+      if (!p || p.etat !== 'jeu') throw new Refus('Pas de partie en cours');
+      if (p.donneur === moi.id || !p.indice) throw new Refus('Attends l’indice');
+      const lui = await autre(moi), cleDonneur = p.cles[p.donneur], maCle = p.cles[moi.id];
+      let revel = p.revel, etat = 'jeu', finTour = !!passer, res = null;
+      if (!passer) {
+        i = parseInt(i, 10); if (!(i >= 0 && i < 25)) throw new Refus('Carte inconnue');
+        if (revel.some(r => r.i === i && (r.c !== 'G' || r.par === moi.id))) throw new Refus('Carte déjà jouée');
+        res = cleDonneur[i]; revel = [...revel, { i, par: moi.id, c: res }];
+        if (res === 'N') etat = 'perdu'; else if (res === 'G') finTour = true;
+      }
+      const verts = new Set(revel.filter(r => r.c === 'V').map(r => r.i));
+      const reste = cle => cle.some((c, k) => c === 'V' && !verts.has(k));
+      if (etat === 'jeu' && !reste(p.cles[moi.id]) && !reste(p.cles[lui.id])) etat = 'gagne';
+      let { donneur, indice, nombre, tours } = p;
+      if (etat === 'jeu' && finTour) {
+        tours -= 1; indice = null; nombre = null;
+        // on alterne, sauf si l'un n'a plus d'agents à faire trouver sur sa clé
+        donneur = reste(maCle) ? moi.id : lui.id;
+        if (!reste(p.cles[donneur])) donneur = donneur === moi.id ? lui.id : moi.id;
+        if (tours <= 0) etat = 'perdu';
+      }
+      await q('update bulle_duo set revel = $2, etat = $3, donneur = $4, indice = $5, nombre = $6, tours = $7, updated_at = now() where id = $1',
+        [p.id, JSON.stringify(revel), etat, donneur, indice, nombre, tours]);
+      if (etat !== 'jeu') await prevenir(moi, 'jeux', etat === 'gagne' ? '🕵️ Mission réussie ! 🎉' : '🕵️ Mission échouée…', etat === 'gagne' ? 'Tous les agents sont trouvés.' : res === 'N' ? `${moi.nom} a touché un assassin.` : 'Plus de tours.', 'jeux');
+      else if (finTour) await prevenir(moi, 'jeux', '🕵️ À toi de donner un indice', `${moi.nom} a fini son tour.`, 'jeux');
+      return { ...(await this.duoEtat(moi)), res };
+    },
+
     async tachesDuJour(heure) {   // heure = 'HH:MM' à Paris
       const j = today(), envoyes = [];
       const fait = async (m, quoi) => !!(await one('insert into bulle_push_fait values ($1, $2, $3) on conflict do nothing returning 1', [m.id, quoi, j]));
