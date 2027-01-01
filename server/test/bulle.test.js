@@ -217,6 +217,7 @@ test('duo d’espions : clés cachées, indice, agents, assassin', async () => {
   r = await db.duoDeviner(B, { i: g }); assert.equal(r.res, 'G'); assert.equal(r.tours, 8); assert.ok(r.donneur_moi);   // B donne maintenant
   await db.duoIndice(B, { mot: 'Forêt', nombre: 1 });
   const n = pb.ma_cle.findIndex((c, k) => c === 'N' && k !== v); r = await db.duoDeviner(A, { i: n }); assert.equal(r.etat, 'perdu'); assert.ok(r.sa_cle);
+  const n2 = await db.duoNouvelle(A); assert.equal(n2.passees.length, 1); assert.equal(n2.passees[0].etat, 'perdu'); assert.ok(n2.passees[0].histo.length >= 4); assert.equal(n2.bilan.perdues, 1);
 });
 
 test('comptes par défaut : Yvan et Céline, code choisi à la première entrée', async () => {

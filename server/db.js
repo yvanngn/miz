@@ -435,7 +435,12 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       const verts = new Set(p.revel.filter(r => r.c === 'V').map(r => r.i));
       const total = new Set([...maCle.keys()].filter(i => maCle[i] === 'V' || saCle[i] === 'V')).size;
       const fini = p.etat !== 'jeu';
-      return { id: p.id, mots: p.mots, etat: p.etat, tours: p.tours, indice: p.indice, nombre: p.nombre,
+      const anciennes = await all(`select id, etat, tours, created_at, updated_at, revel, histo, mots from bulle_duo where couple_id = $1 and id <> $2 and etat <> 'jeu' order by created_at desc limit 30`, [moi.couple_id, p.id]);
+      const passees = anciennes.map(x => ({ id: x.id, etat: x.etat, le: x.updated_at, debut: x.created_at, indices: 9 - x.tours,
+        agents: new Set(x.revel.filter(r => r.c === 'V').map(r => r.i)).size,
+        histo: (x.histo || []).map(h => ({ ...h, par: undefined, par_moi: h.par === moi.id })) }));
+      const bilan = await one(`select count(*) filter (where etat = 'gagne')::int as gagnees, count(*) filter (where etat = 'perdu')::int as perdues from bulle_duo where couple_id = $1`, [moi.couple_id]);
+      return { passees, bilan, id: p.id, mots: p.mots, etat: p.etat, tours: p.tours, indice: p.indice, nombre: p.nombre,
         donneur_moi: p.donneur === moi.id, ma_cle: maCle, sa_cle: fini ? saCle : null,
         revel: p.revel.map(r => ({ i: r.i, c: r.c, par_moi: r.par === moi.id })),
         histo: (p.histo || []).map(h => ({ ...h, par: undefined, par_moi: h.par === moi.id })), trouves: verts.size, total,
@@ -449,6 +454,7 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       // répartition officielle : VV×3, VG×5, VN×1, GV×5, NV×1, NN×1, NG×1, GN×1, GG×7 (moi / lui)
       const paires = melange([...Array(3).fill('VV'), ...Array(5).fill('VG'), 'VN', ...Array(5).fill('GV'), 'NV', 'NN', 'NG', 'GN', ...Array(7).fill('GG')]);
       const cles = { [moi.id]: paires.map(x => x[0]), [lui.id]: paires.map(x => x[1]) };
+      await q("update bulle_duo set etat = 'abandon', updated_at = now() where couple_id = $1 and etat = 'jeu'", [moi.couple_id]);
       await q('insert into bulle_duo (couple_id, mots, cles, donneur) values ($1, $2, $3, $4)', [moi.couple_id, mots, JSON.stringify(cles), moi.id]);
       await prevenir(moi, 'jeux', `🕵️ ${moi.nom} lance une partie de Duo d’espions`, 'Une nouvelle grille vous attend.', 'jeux');
       return this.duoEtat(moi);

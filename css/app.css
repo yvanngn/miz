@@ -364,3 +364,6 @@ button.refaire.oui { color: var(--or-clair); border-color: var(--or); background
 .histo-duo li { display: flex; justify-content: space-between; gap: 10px; }
 .histo-duo li .doux { font-size: 12px; white-space: nowrap; }
 .histo-duo li.h-ind { border-top: 1px solid #3b3026; padding-top: 6px; }
+.partie-duo { border-top: 1px solid #3b3026; padding-top: 8px; }
+.partie-duo summary { display: flex; justify-content: space-between; gap: 8px; cursor: pointer; font-size: 14px; }
+.partie-duo .histo-duo { margin-top: 8px; }
