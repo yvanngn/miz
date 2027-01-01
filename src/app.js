@@ -116,8 +116,6 @@ async function vueJour() {
         : '<p class="doux">Aucun mot pour l’instant.</p>'}
     </section>
 
-    ${a.hasard ? `<section class="carte pile" id="hasard" style="cursor:pointer"><div class="etiquette">Et ce soir ?</div>
-      <h3>${e(GENRES[a.hasard.genre]?.split(' ')[0] || '🍿')} ${e(a.hasard.titre)}</h3><p class="doux">Pioché dans votre liste « À faire ».</p></section>` : ''}
   </div>`;
 
   $('#partager')?.addEventListener('click', () => {
@@ -133,7 +131,6 @@ async function vueJour() {
   $$('[data-jeu]').forEach(b => b.onclick = () => aller('jeux', b.dataset.jeu));
   $('#ecrire').onclick = () => { $('#fmot').hidden = !$('#fmot').hidden; };
   $('#fmot').onsubmit = ev => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target)); essai(async () => { await api('mot', f); toast('Mot déposé 💌'); vueJour(); }); };
-  $('#hasard')?.addEventListener('click', () => aller('avoir'));
   $('#prochain')?.addEventListener('click', () => { S.jourChoisi = a.prochain.debut; S.mois = a.prochain.debut.slice(0, 7); aller('nous'); });
   if ($('#compte')) { clearInterval(S.chrono); S.chrono = setInterval(() => { const c = $('#compte'); if (!c) return clearInterval(S.chrono); const x = compteARebours(a.couple.retrouvailles); if (x) c.innerHTML = x; }, 1000); }
 }
