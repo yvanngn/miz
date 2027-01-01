@@ -325,8 +325,8 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       return r.id;
     },
     async avoirStatut(moi, { id, statut }) {
-      if (!['a_voir', 'en_cours', 'vu'].includes(statut)) throw new Refus('Statut inconnu');
-      const r = await one('update bulle_avoir set statut = $3, vu_le = case when $3 = \'vu\' then coalesce(vu_le, $4::date) else null end where id = $1 and couple_id = $2 returning id', [id, moi.couple_id, statut, today()]);
+      if (!['a_voir', 'en_cours', 'vu', 'a_refaire'].includes(statut)) throw new Refus('Statut inconnu');
+      const r = await one('update bulle_avoir set statut = $3, vu_le = case when $3 in (\'vu\', \'a_refaire\') then coalesce(vu_le, $4::date) else null end where id = $1 and couple_id = $2 returning id', [id, moi.couple_id, statut, today()]);
       if (!r) throw new Refus('Introuvable');
       return true;
     },
@@ -337,7 +337,7 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       const neuf = !(await one('select 1 from bulle_avoir_note where item_id = $1 and membre_id = $2', [id, moi.id]));
       await q(`insert into bulle_avoir_note (item_id, membre_id, note, avis, jour, a) values ($1, $2, $3, $4, $5, $6)
         on conflict (item_id, membre_id) do update set note = $3, avis = $4`, [id, moi.id, note, txt(avis, 300), today(), new Date(now())]);
-      if (a.statut !== 'vu') await q("update bulle_avoir set statut = 'vu', vu_le = $2 where id = $1", [id, today()]);
+      if (a.statut !== 'vu' && a.statut !== 'a_refaire') await q("update bulle_avoir set statut = 'vu', vu_le = $2 where id = $1", [id, today()]);
       if (neuf) await prevenir(moi, 'avoir', `⭐ ${moi.nom} a noté « ${a.titre} »`, 'Note à ton tour pour voir sa note.', 'avoir');
       return true;
     },

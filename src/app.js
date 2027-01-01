@@ -345,25 +345,25 @@ async function vueAvoir(ajout = false) {
     return;
   }
   const liste = await essai(() => api('avoir_liste')); if (!liste || S.tab !== 'avoir') return;
-  const filtre = S.filtreAvoir || 'a_voir', groupes = { a_voir: 'À faire', en_cours: 'En cours', vu: 'Fait' };
+  const filtre = S.filtreAvoir || 'a_voir', groupes = { a_voir: 'À faire', en_cours: 'En cours', vu: 'Fait', a_refaire: 'À refaire' };
   const n = k => liste.filter(x => x.statut === k).length, vus = liste.filter(x => x.statut === filtre);
   const carte = x => `<article class="carte avoir" data-id="${x.id}">
     <div class="ligne entre"><span class="badge-cat" style="margin:0">${GENRES[x.genre] || GENRES.autre}</span><span class="doux">ajouté par ${x.de_moi ? 'toi' : nomLui}</span></div>
     <h3 style="margin-top:8px">${e(x.titre)}</h3>
     ${x.lien ? `<a class="doux" href="${e(x.lien)}" target="_blank" rel="noopener">↗ ${e(x.lien.replace(/^https:\/\/(www\.)?/, '').slice(0, 40))}</a>` : ''}
-    ${x.statut === 'vu' || x.ma_note != null || x.sa_note != null ? `<div class="notes">
+    ${x.statut === 'vu' || x.statut === 'a_refaire' || x.ma_note != null || x.sa_note != null ? `<div class="notes">
       <div><span class="doux">Toi</span><span class="etoiles">${x.ma_note != null ? etoiles(x.ma_note) : '–'}</span>${x.mon_avis ? `<p>${e(x.mon_avis)}</p>` : ''}</div>
       <div><span class="doux">${nomLui}</span><span class="etoiles">${x.sa_note === '🔒' ? '🔒 note à ton tour' : x.sa_note != null ? etoiles(x.sa_note) : '–'}</span>${x.son_avis ? `<p>${e(x.son_avis)}</p>` : ''}</div>
       ${x.ma_note != null && typeof x.sa_note === 'number' ? `<div class="accord">${x.ma_note === x.sa_note ? '💞 Même note !' : Math.abs(x.ma_note - x.sa_note) >= 3 ? '⚔️ Gros désaccord' : ''}</div>` : ''}</div>` : ''}
     <div class="ligne actions-avoir">
       <button data-noter>${x.ma_note != null ? '✏️ Ma note' : '⭐ Noter'}</button>
       ${x.de_moi ? '<button class="leger" data-suppr>Retirer</button>' : ''}</div>
-    <div class="deplacer"><span class="doux">Déplacer vers</span>${[['a_voir', '📌 À faire'], ['en_cours', '▶ En cours'], ['vu', '✅ Fait']].filter(([k]) => k !== x.statut).map(([k, t]) => `<button class="contour" data-statut="${k}">${t}</button>`).join('')}</div>
+    <div class="deplacer"><span class="doux">Déplacer vers</span>${[['a_voir', '📌 À faire'], ['en_cours', '▶ En cours'], ['vu', '✅ Fait'], ['a_refaire', '🔁 À refaire']].filter(([k]) => k !== x.statut).map(([k, t]) => `<button class="contour" data-statut="${k}">${t}</button>`).join('')}</div>
     <form class="pile form-note" hidden><div class="etoiles-choix">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-n="${i}">★</button>`).join('')}</div>
       <input name="avis" maxlength="300" placeholder="Ton avis en une phrase (facultatif)" value="${e(x.mon_avis || '')}"><button class="plein">Enregistrer ma note</button></form>
   </article>`;
   app.innerHTML = `<div class="pile apparait"><div class="ligne entre"><h1>À faire ensemble</h1><button id="nouv">+ Ajouter</button></div>
-    <div class="onglets-entree" style="grid-template-columns:repeat(3,1fr)">${Object.entries(groupes).map(([k, v]) => `<button data-f="${k}" class="${k === filtre ? 'actif' : ''}">${v} (${n(k)})</button>`).join('')}</div>
+    <div class="onglets-entree" style="grid-template-columns:repeat(4,1fr)">${Object.entries(groupes).map(([k, v]) => `<button data-f="${k}" class="${k === filtre ? 'actif' : ''}">${v} (${n(k)})</button>`).join('')}</div>
     ${vus.length ? vus.map(carte).join('') : `<div class="vide"><div class="ic">✨</div>${filtre === 'vu' ? 'Rien de fait pour l’instant. Notez ce que vous finissez !' : 'Ajoutez des films, séries, jeux vidéo, restos, sorties (parc d’attractions, concert…) ou voyages à faire ensemble.'}</div>`}
   </div>`;
   $('#nouv').onclick = () => vueAvoir(true);
@@ -375,7 +375,7 @@ async function vueAvoir(ajout = false) {
     $$('[data-statut]', c).forEach(b => b.addEventListener('click', () => essai(async () => { const st = b.dataset.statut; await api('avoir_statut', { id, statut: st }); toast(st === 'en_cours' ? 'C’est parti !' : 'Déplacé'); S.filtreAvoir = st; vueAvoir(); })));
     $('[data-noter]', c).onclick = () => { form.hidden = !form.hidden; };
     $$('[data-n]', c).forEach(b => b.onclick = () => { note = +b.dataset.n; peindre(); });
-    form.onsubmit = ev => { ev.preventDefault(); if (!note) return toast('Choisis une note'); essai(async () => { await api('avoir_noter', { id, note, avis: form.avis.value }); toast('Noté ⭐'); S.filtreAvoir = 'vu'; vueAvoir(); }); };
+    form.onsubmit = ev => { ev.preventDefault(); if (!note) return toast('Choisis une note'); essai(async () => { await api('avoir_noter', { id, note, avis: form.avis.value }); toast('Noté ⭐'); S.filtreAvoir = S.filtreAvoir === 'a_refaire' ? 'a_refaire' : 'vu'; vueAvoir(); }); };
     $('[data-suppr]', c)?.addEventListener('click', ev => { if (!ev.target.dataset.ok) { ev.target.dataset.ok = 1; ev.target.textContent = 'Sûr ?'; return; } essai(async () => { await api('avoir_supprimer', { id }); vueAvoir(); }); });
   });
 }
@@ -421,7 +421,7 @@ async function vueJournal(plus = false) {
   };
   app.innerHTML = `<div class="pile apparait"><h1>Journal</h1>
     <section class="carte rose"><div class="etiquette">Aperçu</div>
-      <div class="compte" style="grid-template-columns:repeat(3,1fr)"><div><b>${b.serie}</b><span>jours de suite 🔥</span></div>
+      <div class="compte" style="grid-template-columns:repeat(4,1fr)"><div><b>${b.serie}</b><span>jours de suite 🔥</span></div>
       <div><b>${b.meilleureSerie}</b><span>meilleure série</span></div><div><b>${b.joursEnsemble}</b><span>questions à deux</span></div></div>
       <p class="doux" style="text-align:center;margin-top:8px">${b.ensemble != null ? `${b.ensemble} jours ensemble · ` : ''}${b.avoir.vus} vu${b.avoir.vus > 1 ? 's' : ''} ensemble · ${P.moi.mots + P.lui.mots} petit${P.moi.mots + P.lui.mots > 1 ? 's' : ''} mot${P.moi.mots + P.lui.mots > 1 ? 's' : ''}</p></section>
 
