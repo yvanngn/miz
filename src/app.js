@@ -80,6 +80,21 @@ function compteARebours(iso) {
   return `<div class="compte"><div><b>${j}</b><span>jours</span></div><div><b>${h}</b><span>heures</span></div><div><b>${m}</b><span>min</span></div><div><b>${s}</b><span>sec</span></div></div>`;
 }
 
+async function questionsPassees(a) {
+  const hist = await essai(() => api('historique')); if (!hist?.length || S.tab !== 'jour') return;
+  const bloc = document.createElement('details'); bloc.className = 'carte pile nos-parties'; bloc.open = !!S.histoOuvert;
+  const MAX = 10, rendre = () => {
+    const l = S.histoTout ? hist : hist.slice(0, MAX);
+    bloc.innerHTML = `<summary class="etiquette">Les questions précédentes (${hist.length})</summary>${l.map(h => `<div class="pile" style="border-top:1px solid var(--ligne);padding-top:12px">
+      <div class="doux">${e(dateFr(h.jour, { weekday: 'long', day: 'numeric', month: 'long' }))}</div><b>${e(h.question)}</b>
+      ${h.moi ? `<div class="bulle-rep"><div class="qui">${e(a.moi.emoji)} Toi</div>${nl(h.moi)}</div>` : '<div class="doux">Tu n’avais pas répondu.</div>'}
+      ${h.lui ? `<div class="bulle-rep"><div class="qui">${e(a.lui?.emoji)} ${e(a.lui?.nom)}</div>${nl(h.lui)}</div>` : `<div class="doux">${e(a.lui?.nom || 'L’autre')} n’avait pas répondu.</div>`}</div>`).join('')}
+      ${hist.length > MAX ? `<button class="leger" id="histoPlus">${S.histoTout ? 'Masquer les anciennes' : `Voir les ${hist.length - MAX} plus anciennes`}</button>` : ''}`;
+    $('#histoPlus', bloc)?.addEventListener('click', () => { S.histoTout = !S.histoTout; rendre(); });
+  };
+  rendre(); bloc.addEventListener('toggle', () => { S.histoOuvert = bloc.open; });
+  $('#app > .pile')?.appendChild(bloc);
+}
 async function vueJour() {
   const a = await essai(chargerAccueil); if (!a || S.tab !== 'jour') return;
   const lui = a.lui, q = a.question, h = a.humeurs;
@@ -147,6 +162,7 @@ async function vueJour() {
   $('#fmot').onsubmit = ev => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target)); essai(async () => { await api('mot', f); toast('Mot déposé 💌'); vueJour(); }); };
   $('#prochain')?.addEventListener('click', () => { S.jourChoisi = a.prochain.debut; S.mois = a.prochain.debut.slice(0, 7); aller('nous'); });
   if ($('#compte')) { clearInterval(S.chrono); S.chrono = setInterval(() => { const c = $('#compte'); if (!c) return clearInterval(S.chrono); const x = compteARebours(a.couple.retrouvailles); if (x) c.innerHTML = x; }, 1000); }
+  questionsPassees(a);
 }
 function vueJourModif(t) {
   const sec = $('.question').parentElement;
@@ -563,7 +579,7 @@ function formMoment(ev, jour) {
 async function vueNous() {
   const a = S.acc || await essai(chargerAccueil); if (!a) return;
   const mois = S.mois || a.jour.slice(0, 7);
-  const [hum, hist, notifsHtml, evs, liste] = await Promise.all([essai(() => api('humeurs_mois', { mois })), essai(() => api('historique')), blocNotifs(), essai(() => api('evenements', { mois })), essai(() => api('evenements'))]);
+  const [hum, hist, notifsHtml, evs, liste] = await Promise.all([essai(() => api('humeurs_mois', { mois })), null, blocNotifs(), essai(() => api('evenements', { mois })), essai(() => api('evenements'))]);
   if (S.tab !== 'nous') return;
   const [y, m] = mois.split('-').map(Number), premier = (new Date(y, m - 1, 1).getDay() + 6) % 7, nb = new Date(y, m, 0).getDate();
   const cases = [];
@@ -596,9 +612,6 @@ async function vueNous() {
       <div><label>Mon emoji</label><div class="humeurs" id="emo">${EMOJIS.map(x => `<button type="button" class="${a.moi.emoji === x ? 'choisi' : ''}">${x}</button>`).join('')}</div></div>
       <button class="plein">Enregistrer</button></form>
 
-    ${hist?.length ? `<section class="carte pile"><div class="etiquette">Nos réponses passées</div>${hist.slice(0, 30).map(h => `<div class="pile" style="border-top:1px solid var(--ligne);padding-top:12px">
-      <div class="doux">${e(dateFr(h.jour))}</div><b>${e(h.question)}</b>
-      ${h.moi ? `<div class="bulle-rep"><div class="qui">${e(a.moi.emoji)} Toi</div>${nl(h.moi)}</div>` : ''}${h.lui ? `<div class="bulle-rep"><div class="qui">${e(a.lui?.emoji)} ${e(a.lui?.nom)}</div>${nl(h.lui)}</div>` : ''}</div>`).join('')}</section>` : ''}
 
     ${notifsHtml || ''}
     <section class="carte pile"><div class="etiquette">Application</div><div data-slot-install="nous"></div></section>
