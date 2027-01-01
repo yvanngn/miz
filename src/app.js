@@ -262,6 +262,7 @@ function jouer(src, bouton, max = 0) {
   audio.onended = () => { bouton.textContent = libelle(); };
 }
 const DUREES = [1, 3, 8];   // secondes d'écoute selon le nombre d'essais déjà faits
+const enSec = n => `${DUREES[Math.min(n, 3) - 1] || 8} s`;   // durée entendue quand on a trouvé au n-ième essai
 async function vueBlind(creation = false) {
   const lui = S.acc?.lui;
   if (creation) {
@@ -312,8 +313,8 @@ async function vueBlind(creation = false) {
       <form class="ligne"><input name="essai" placeholder="Le titre…" required autocomplete="off"><button>OK</button></form></div>`).join('')
       : `<div class="vide"><div class="ic">🎧</div>Aucun morceau à deviner. Envoie-en un !</div>`}
     ${miens.length ? `<div class="etiquette">Tes morceaux</div>${miens.map(b => `<div class="item"><img class="pochette" src="${e(b.pochette)}" alt=""><div class="corps"><div class="titre">${e(b.titre)}</div><div class="doux">${e(b.artiste)}</div></div>
-      <div>${b.fini ? (b.trouve ? `✅ ${b.essais.length}/3` : '❌') : b.essais.length ? `${b.essais.length}/3…` : '⏳'}</div></div>`).join('')}` : ''}
-    ${faits.length ? `<div class="etiquette">Déjà joués</div>${faits.map(b => `<div class="item"><img class="pochette" src="${e(b.pochette)}" alt=""><div class="corps"><div class="titre">${e(b.titre)}</div><div class="doux">${e(b.artiste)}</div></div><div>${b.trouve ? '✅' : '❌'}</div></div>`).join('')}` : ''}
+      <div>${b.fini ? (b.trouve ? `✅ en ${enSec(b.essais.length)}` : '❌') : b.essais.length ? `${b.essais.length}/3…` : '⏳'}</div></div>`).join('')}` : ''}
+    ${faits.length ? `<div class="etiquette">Déjà joués</div>${faits.map(b => `<div class="item"><img class="pochette" src="${e(b.pochette)}" alt=""><div class="corps"><div class="titre">${e(b.titre)}</div><div class="doux">${e(b.artiste)}</div></div><div>${b.trouve ? `✅ en ${enSec(b.essais.length)}` : '❌'}</div></div>`).join('')}` : ''}
   </div>`;
   brancherRetour();
   $('#nouv').onclick = () => vueBlind(true);
@@ -322,7 +323,7 @@ async function vueBlind(creation = false) {
     ev.preventDefault(); const id = f.closest('[data-id]').dataset.id;
     essai(async () => {
       const r = await api('blind_deviner', { id, essai: f.essai.value });
-      if (r.fini) { audio?.pause(); toast(r.trouve ? `Trouvé ! ${r.titre} 🎉` : `C’était « ${r.titre} »`); vueBlind(); }
+      if (r.fini) { audio?.pause(); toast(r.trouve ? `Trouvé en ${enSec(3 - r.restants)} ! ${r.titre} 🎉` : `C’était « ${r.titre} »`); vueBlind(); }
       else { audio?.pause(); toast(`Non… encore ${r.restants} essai${r.restants > 1 ? 's' : ''} : tu entendras ${DUREES[3 - r.restants] || 8} s`); vueBlind(); }
     });
   });
@@ -411,7 +412,7 @@ async function vueJournal(plus = false) {
       if (w[x]) ajout(w[x].h, `🟩 Mot du jour : ${x === 'moi' ? 'toi' : nomLui} <b>${essaisTxt(w[x])}</b>`);
       if (z[x]) ajout(z[x].h, `🧠 Quiz : ${x === 'moi' ? 'toi' : nomLui} <b>${z[x].justes}/${z[x].nb}</b>`);
     }
-    for (const x of d.blind) ajout(x.h, `🎧 ${qui(x.qui)} ${x.trouve ? 'trouvé' : 'séché sur'} « ${e(x.titre)} » de ${e(x.artiste)}${x.trouve ? ` (${x.nb} essai${x.nb > 1 ? 's' : ''})` : ''}`);
+    for (const x of d.blind) ajout(x.h, `🎧 ${qui(x.qui)} ${x.trouve ? 'trouvé' : 'séché sur'} « ${e(x.titre)} » de ${e(x.artiste)}${x.trouve ? ` en ${enSec(x.nb)}` : ''}`);
     for (const x of d.mots) ajout(x.h, `💌 ${qui(x.qui)} laissé un petit mot`);
     for (const x of d.avoir) ajout(x.h, x.quoi === 'ajout' ? `🍿 ${qui(x.qui)} ajouté « ${e(x.titre)} » à la liste` : `⭐ ${qui(x.qui)} noté « ${e(x.titre)} »${x.note ? ' ' + etoiles(x.note) : ''}`);
     l.sort((a, b) => (b.heure || '00:00') < (a.heure || '00:00') ? -1 : (b.heure || '00:00') > (a.heure || '00:00') ? 1 : 0);
