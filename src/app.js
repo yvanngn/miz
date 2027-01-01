@@ -45,7 +45,7 @@ function aller(tab, sous) {
   S.tab = tab; S.sous = sous || null;
   $$('#tabs button').forEach(b => b.classList.toggle('actif', b.dataset.tab === tab));
   window.scrollTo(0, 0);
-  ({ jour: vueJour, jeux: vueJeux, journal: vueJournal, avoir: vueAvoir, nous: vueNous })[tab]();
+  ({ jour: vueJour, jeux: vueJeux, journal: vueJournal, avoir: vueAvoir, nous: vueNous, arcade: vueArcade })[tab]();
 }
 $$('#tabs button').forEach(b => b.onclick = () => aller(b.dataset.tab));
 const retour = (tab, txt = 'Retour') => `<button class="leger retour" data-retour="${tab}">← ${txt}</button>`;
@@ -476,6 +476,13 @@ function formMoment(ev, jour) {
     <div class="ligne entre"><button type="button" class="leger" id="annulerMom">Annuler</button>${ev ? '<button type="button" class="leger" id="supprMom">Supprimer</button>' : ''}</div></form>`;
 }
 
+// ---------------------------------------------------------------- Mini-jeux (en construction)
+function vueArcade() {
+  app.innerHTML = `<div class="pile apparait"><h1>Mini-jeux</h1>
+    <section class="carte pile construction"><div class="ic">🏗️</div><h3>En construction</h3>
+      <p class="doux">Les forgerons du royaume préparent ici des mini-jeux à deux. Reviens bientôt !</p></section></div>`;
+}
+
 // ---------------------------------------------------------------- Nous
 async function vueNous() {
   const a = S.acc || await essai(chargerAccueil); if (!a) return;
@@ -622,7 +629,7 @@ function brancherNotifs(refaire) {
 function demarrer() {
   if (!connecte()) return entree();
   tabs.hidden = false;
-  const h = location.hash.slice(1); aller(['jour', 'jeux', 'journal', 'avoir', 'nous'].includes(h) ? h : 'jour');
+  const h = location.hash.slice(1); aller(['jour', 'jeux', 'arcade', 'journal', 'avoir', 'nous'].includes(h) ? h : 'jour');
   if (h) history.replaceState(null, '', location.pathname);
 }
 // Rafraîchit l'écran du jour quand on revient sur l'application (l'autre a peut-être répondu)
