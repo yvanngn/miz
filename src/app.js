@@ -183,7 +183,7 @@ async function vueJeux() {
   if (S.sous === 'blind') return vueBlind();
   if (S.sous === 'duo') return vueDuo();
   if (S.sous === 'rpg') return vueRpg();
-  if (S.sous === 'sceau') return vueSceau();
+  if (S.sous === 'sceau' && SCEAU_VISIBLE) return vueSceau();
   const [a, sc] = await Promise.all([essai(chargerAccueil), essai(() => api('scores'))]); if (!a || S.tab !== 'jeux') return;
   const j = a.jeux, lui = a.lui;
   const ligne = (t, f) => `<span>${t}</span><b>${f(sc.moi)}</b><b>${sc.lui ? f(sc.lui) : '–'}</b>`;
@@ -199,7 +199,7 @@ async function vueJeux() {
     </div>
     <div class="etiquette">Ensemble, en équipe</div>
     <div class="tuiles">
-      ${a.rpg?.cache ? '<button class="tuile large sceau" data-jeu="sceau"><span class="ic">📜</span><div><b>Un parchemin scellé…</b><div class="doux">Une énigme garde l’entrée d’une aventure</div></div><i class="badge">🔒</i></button>' : `<button class="tuile large" data-jeu="rpg"><span class="ic">⚔️</span><div><b>La Chronique</b><div class="doux">${a.rpg ? (a.rpg.a_moi ? 'Combat en cours : à toi d’agir' : 'Combat en cours : on attend l’autre') : 'Jeu de rôle à deux : paladin et druide'}</div></div>${a.rpg?.a_moi ? '<i class="badge">!</i>' : ''}</button>`}
+      ${a.rpg?.cache ? (!SCEAU_VISIBLE ? '' : '<button class="tuile large sceau" data-jeu="sceau"><span class="ic">📜</span><div><b>Un parchemin scellé…</b><div class="doux">Une énigme garde l’entrée d’une aventure</div></div><i class="badge">🔒</i></button>') : `<button class="tuile large" data-jeu="rpg"><span class="ic">⚔️</span><div><b>La Chronique</b><div class="doux">${a.rpg ? (a.rpg.a_moi ? 'Combat en cours : à toi d’agir' : 'Combat en cours : on attend l’autre') : 'Jeu de rôle à deux : paladin et druide'}</div></div>${a.rpg?.a_moi ? '<i class="badge">!</i>' : ''}</button>`}
       <button class="tuile large" data-jeu="duo"><span class="ic">🕵️</span><div><b>Duo d’espions</b><div class="doux">${duoTexte(a.duo)}</div></div>${a.duo?.a_moi ? '<i class="badge">!</i>' : ''}</button>
     </div>
     ${sc ? `<section class="carte pile"><div class="etiquette">Tableau des scores</div>
@@ -222,6 +222,7 @@ function ligneRpg(l, noms) {
   if (l.t === 'recit') return `<li class="doux">${e(l.txt)}</li>`;
   return `<li class="doux">${qui} ${e(l.txt)}</li>`;
 }
+const SCEAU_VISIBLE = false;   // la tuile du parchemin est cachée à Céline pour l'instant (décision d'Yvan)
 // Le sceau : logigramme à résoudre pour ouvrir la Chronique (grilles à cocher gardées sur l'appareil)
 async function vueSceau() {
   const z = await essai(() => api('rpg_sceau')); if (!z || S.tab !== 'jeux' || S.sous !== 'sceau') return;
