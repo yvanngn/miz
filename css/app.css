@@ -449,3 +449,4 @@ button.ennemi.mort { opacity: .35; }
 #dialogue[hidden] { display: none; }
 .scene-rpg { display: grid; gap: 0; }
 #dialogue { border-width: 2px 0 0; border-radius: 0; }
+.narration { font-style: italic; color: #e9dcc0; }

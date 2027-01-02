@@ -151,7 +151,7 @@ export const OBJETS = {
   bouclier: ['.kkkkkkkk.', 'kaqaggaaak', 'kaqagGaaAk', 'kagggggggk', 'kaaagGaaAk', 'kaaagGaaAk', '.kaagGaAk.', '.kaaagaAk.', '..kaaaAk..', '...kkkk...'],
   potion: ['...kkkk...', '...kmmk...', '....kk....', '...kqqk...', '..kqrrrk..', '.kqrrrrrk.', '.krrrrrrk.', '.krRrrrrk.', '..kRRRRk..', '...kkkk...'],
   herbes: ['....kk....', '...klk.kk.', '..klVkklk.', '..kllkllk.', '.kkVlllVk.', 'klllVllk..', 'kVlllVk...', '.kVVlk....', '..kmk.....', '..kmk.....'],
-  recipient: ['..kkkkkk..', '.kgGgggGk.', 'kkgxgpgkk.', 'kgkgggggkk', 'kGkgggggkG', '.kkgegGgk.', '...kgggk..', '....kgk...', '...kgggk..', '..kkkkkkk.'],
+  calice: ['..kkkkkk..', '.kgGgggGk.', 'kkgxgpgkk.', 'kgkgggggkk', 'kGkgggggkG', '.kkgegGgk.', '...kgggk..', '....kgk...', '...kgggk..', '..kkkkkkk.'],
   bourse: ['....kk....', '...kyyk...', '..kkttkk..', '.kttttttk.', 'ktttgtttk.', 'kttgGgttTk', 'kttttgttTk', 'ktTttttTTk', '.kTTTTTTk.', '..kkkkkk..'],
   baton: ['....kk....', '...klVk...', '...kllk...', '....kmk...', '....kmk...', '....kmk...', '....kmk...', '....kmk...', '....kMk...', '....kk....'],
   dague: ['.......kk.', '......kqk.', '.....kqak.', '....kqak..', '...kqak...', '..kgak....', '.kgGk.....', 'kmkk......', 'kk........', '..........'],
@@ -228,10 +228,41 @@ export function decorCarte(ctx, etape) {
   // repère de l'embuscade
   ctx.fillStyle = '#7a1f1d'; for (let i = -2; i <= 2; i++) { ctx.fillRect(100 + i, 56 + i, 1, 1); ctx.fillRect(100 + i, 56 - i, 1, 1); }
 }
+export function decorCamp(ctx, t = 0) {
+  ['#0e0b1a', '#151028', '#1c1433', '#221838'].forEach((c, i) => R(ctx, c, 0, i * 12, 192, 12));
+  const rnd = graine(5); ctx.fillStyle = '#f3e6a6'; for (let i = 0; i < 30; i++) ctx.fillRect(Math.floor(rnd() * 192), Math.floor(rnd() * 40), 1, 1);
+  for (let x = -4; x < 200; x += 11) arbre(ctx, x + (x % 5), 56, 1.5 | 0 || 1);
+  for (let x = 2; x < 196; x += 14) arbre(ctx, x, 62, 2);
+  R(ctx, '#1d2a1c', 0, 62, 192, 46); const rn = graine(9);
+  for (let i = 0; i < 160; i++) { ctx.fillStyle = rn() < .5 ? '#243423' : '#172216'; ctx.fillRect(Math.floor(rn() * 192), 62 + Math.floor(rn() * 46), 1, 2); }
+  // lueur du feu
+  for (let r = 40; r > 0; r -= 8) { ctx.fillStyle = `rgba(255,150,60,${0.05})`; for (let j = -r / 2; j <= r / 2; j++) ctx.fillRect(96 - r + Math.abs(j) , 86 + j, 2 * (r - Math.abs(j)), 1); }
+  // broche et sanglier
+  R(ctx, '#452f1b', 80, 72, 2, 18); R(ctx, '#452f1b', 112, 72, 2, 18); R(ctx, '#6b4a2b', 78, 74, 38, 1);
+  ctx.fillStyle = '#7a4a2a'; for (let j = -4; j <= 4; j++) { const w = Math.round(12 * Math.sqrt(1 - (j / 5) ** 2)); ctx.fillRect(97 - w, 75 + j, 2 * w, 1); }
+  R(ctx, '#5c3520', 85, 77, 24, 2); R(ctx, '#a8683a', 90, 72, 10, 1); R(ctx, '#7a4a2a', 106, 73, 5, 4); R(ctx, '#f0e0c0', 110, 76, 2, 1); R(ctx, '#3a2414', 88, 79, 2, 3); R(ctx, '#3a2414', 103, 79, 2, 3);
+  // feu (flammes qui bougent avec t)
+  R(ctx, '#3b2a1c', 88, 90, 18, 2); R(ctx, '#2a1e14', 90, 88, 14, 2);
+  const fl = [[92, 4], [95, 7], [98, 5], [101, 6]]; fl.forEach(([x, h], i) => { const hh = h + ((t + i) % 3); R(ctx, '#e8522a', x, 88 - hh, 3, hh); R(ctx, '#f7b13c', x + 1, 88 - hh + 2, 1, hh - 2); });
+  R(ctx, '#ffe14d', 96, 85, 2, 3);
+  // rondins
+  R(ctx, '#5c3a24', 124, 90, 20, 4); R(ctx, '#7a5a36', 124, 90, 20, 1); R(ctx, '#8c6a45', 142, 90, 2, 4);
+}
+function pose(ctx, nom, x, y, inverse = false, attache = false) {
+  grille(ctx, SPRITES[nom], x, y, 1, inverse);
+  if (attache) { ctx.fillStyle = '#c9a66b'; for (const dy of [8, 10, 12]) ctx.fillRect(x + 1, y + dy, 12, 1); R(ctx, '#5c3a24', x + 6, y + 2, 2, 20); }
+}
 export function dessinerScene(canvas, { lieu = 'embuscade', etape = 0, heros = {}, ennemis = [], touches = {} } = {}) {
   const ctx = canvas.getContext('2d'); ctx.imageSmoothingEnabled = false;
   if (lieu === 'carte') { decorCarte(ctx, etape); return; }
+  if (lieu === 'camp') { decorCamp(ctx, Math.floor(Date.now() / 200)); pose(ctx, 'paladin', 56, 66, false, true); pose(ctx, 'druide', 128, 70, true); return; }
   decorEmbuscade(ctx);
+  if (lieu === 'duel') {
+    [['druide', 64, 68, false], ['paladin', 104, 66, true]].forEach(([k, x, y, inv]) => { const h = heros[k]; if (h?.pv <= 0) ctx.globalAlpha = .45; grille(ctx, SPRITES[k], x, y, 1, inv); ctx.globalAlpha = 1;
+      if (h) { R(ctx, '#1c1613', x, y - 3, 14, 2); R(ctx, k === 'paladin' ? '#c9a227' : '#4f9a5b', x, y - 3, Math.round(14 * Math.max(0, h.pv) / h.pvMax), 2); } });
+    ctx.fillStyle = '#3b2a1c'; for (const [x, y] of [[30, 66], [100, 56], [150, 60], [26, 100]]) ctx.fillRect(x, y, 12, 2);
+    return;
+  }
   const pos = [[34, 46], [96, 36], [151, 46], [26, 86]];   // chêne, rocher, pont, fossé
   ennemis.forEach((e, i) => { if (e.pv <= 0) { R(ctx, '#3b2a1c', pos[i][0] - 2, pos[i][1] + 18, 16, 2); return; }
     const [x, y] = pos[i], dx = touches['e' + i] ? 2 : 0; grille(ctx, SPRITES.brigand, x + dx, y, 1, true);

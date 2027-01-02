@@ -234,6 +234,13 @@ test('la Chronique : un tour se joue quand les deux ont choisi, dés et progress
   const a = lancerCombat(nouvelleAventure()); let n = 0;
   while (a.combat && n++ < 20) { a.combat.choix = { paladin: { action: 'frapper', cible: 0 }, druide: { action: 'ours', cible: 1 } }; resoudre(a, () => .99); }
   assert.equal(a.fin, 'victoire'); assert.equal(a.chapitre, 1); assert.equal(a.heros.paladin.xp, 60);
+  assert.equal(a.inv.paladin.calice, 1); assert.equal(a.or, 21);
+  // chapitre 2 : duel, la druide gagne avec son sort, qui se recharge ensuite
+  const { actionsPour } = await import('../rpg.js'); lancerCombat(a); assert.ok(a.combat.duel);
+  assert.ok(actionsPour(a, 'druide').lune); assert.ok(!actionsPour(a, 'paladin').lune);
+  a.combat.choix = { paladin: { action: 'frapper' }, druide: { action: 'ours' } }; resoudre(a, () => .99); assert.ok(a.combat.pv.druide >= 1);
+  a.combat.choix = { paladin: { action: 'frapper' }, druide: { action: 'lune' } }; resoudre(a, () => .5);
+  assert.equal(a.fin, 'duel'); assert.equal(a.chapitre, 2); assert.equal(a.recharge.lune, 2); assert.equal(a.combat, null);
   // dés toujours à 1 côté héros, 20 côté ennemis : défaite possible, et personne ne soigne à terre
   const b = lancerCombat(nouvelleAventure()); n = 0;
   while (b.combat && n++ < 40) { b.combat.choix = { paladin: { action: 'bouclier' }, druide: { action: 'racines', cible: 0 } }; resoudre(b, () => 0); }

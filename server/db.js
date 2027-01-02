@@ -455,9 +455,10 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       if (!r) { await q('insert into bulle_rpg (couple_id, etat) values ($1, $2) on conflict do nothing', [moi.couple_id, JSON.stringify(RPG.nouvelleAventure())]); r = await one('select * from bulle_rpg where couple_id = $1', [moi.couple_id]); }
       const a = r.etat, role = await this.roleDe(moi), ch = RPG.CHAPITRES[a.chapitre];
       a.inv ||= JSON.parse(JSON.stringify(RPG.INVENTAIRE)); a.or ??= 0;
+      if (a.inv.paladin?.recipient) { a.inv.paladin.calice = a.inv.paladin.recipient; delete a.inv.paladin.recipient; }
       const dernierFini = RPG.CHAPITRES[(a.fini || []).slice(-1)[0]];
       return { role, a, chapitre: ch ? { titre: ch.titre, recit: ch.recit, avant: ch.avant, ennemis: ch.ennemis.map(x => x.nom) } : null, suite: !ch, apres: dernierFini?.apres || null, nomsObjets: RPG.NOMS_OBJETS,
-        actions: RPG.ACTIONS, heros: Object.fromEntries(['paladin', 'druide'].map(k => [k, { ...RPG.HEROS[k], ...RPG.statsHeros(k, a.heros[k]), ...a.heros[k], xpNiveau: RPG.XP_NIVEAU(a.heros[k].niveau) }])),
+        actions: { [role]: RPG.actionsPour(a, role) }, lieu: a.combat ? (a.combat.duel ? 'duel' : 'embuscade') : ch ? ch.lieu : dernierFini?.lieuApres || 'camp', recharge: a.recharge || {}, heros: Object.fromEntries(['paladin', 'druide'].map(k => [k, { ...RPG.HEROS[k], ...RPG.statsHeros(k, a.heros[k]), ...a.heros[k], xpNiveau: RPG.XP_NIVEAU(a.heros[k].niveau) }])),
         choisi: !!a.combat?.choix?.[role], attendLautre: !!a.combat && !!a.combat.choix?.[role] && !a.combat.choix?.[role === 'paladin' ? 'druide' : 'paladin'] };
     },
     async rpgCommencer(moi) {
@@ -472,7 +473,7 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
     async rpgAgir(moi, { action, cible }) {
       const r = await this.rpgEtat(moi), a = r.a, role = r.role, c = a.combat;
       if (!c) throw new Refus('Pas de combat en cours');
-      if (!RPG.ACTIONS[role][action]) throw new Refus('Action inconnue');
+      if (!RPG.actionsPour(a, role)[action]) throw new Refus('Action inconnue');
       if (c.pv[role] <= 0 && action !== 'soigner') { /* héros à terre : son tour passe */ }
       c.choix[role] = { action, cible: cible == null ? null : String(cible).match(/^\d+$/) ? +cible : cible };
       const autreRole = role === 'paladin' ? 'druide' : 'paladin';
@@ -482,7 +483,7 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       if (c.choix.paladin && c.choix.druide) {
         lignes = RPG.resoudre(a, Math.random); a.tour = (a.tour || 0) + 1;
         a.log = [...(a.log || []), { t: 'tour', n: a.tour, lignes, a: new Date(now()).toISOString() }].slice(-60);
-        await prevenir(moi, 'jeux', a.fin === 'victoire' ? '⚔️ Victoire !' : a.fin === 'defaite' ? '⚔️ Défaite…' : '⚔️ Le tour est joué', a.fin ? 'Ouvre la Chronique pour voir la fin du combat.' : 'Les dés ont parlé. À toi de choisir ta prochaine action.', 'jeux');
+        await prevenir(moi, 'jeux', a.fin === 'victoire' ? '⚔️ Victoire !' : a.fin === 'duel' ? '🌙 Le duel est fini' : a.fin === 'defaite' ? '⚔️ Défaite…' : '⚔️ Le tour est joué', a.fin ? 'Ouvre la Chronique pour voir la fin du combat.' : 'Les dés ont parlé. À toi de choisir ta prochaine action.', 'jeux');
       } else await prevenir(moi, 'jeux', `⚔️ ${moi.nom} a choisi son action`, 'Choisis la tienne pour lancer les dés.', 'jeux');
       await q('update bulle_rpg set etat = $2, dernier = $3, updated_at = now() where couple_id = $1', [moi.couple_id, JSON.stringify(a), moi.id]);
       return { ...(await this.rpgEtat(moi)), lignes };
