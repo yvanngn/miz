@@ -46,7 +46,8 @@ export const CHAPITRES = [{
     ['paladin', 'Tes mains. Je te rattache.'],
     ['druide', 'Je ne me laisserai pas brutaliser inutilement.'],
   ],
-  butin: { or: 21, objets: { dague: 1, arc: 1, potion: 1 } },  xp: 60, lieu: 'embuscade',
+  butin: { or: 21, objets: { dague: 1, arc: 1, potion: 1 } },  resume: 'Le paladin escorte la prêtresse jusqu’au donjon du seigneur, qui l’accuse d’avoir volé un calice en or. Elle affirme que c’est le seigneur qui le lui avait volé en pillant son village. Sur la route, quatre brigands leur tendent une embuscade : ils les battent ensemble.',
+  xp: 60, lieu: 'embuscade',
 }, {
   titre: 'Chapitre 2 · Le duel',
   type: 'duel', lieu: 'duel', lieuApres: 'camp',
@@ -62,6 +63,7 @@ export const CHAPITRES = [{
     ['paladin', 'Libère-moi, et je te promets de te laisser partir. Tu as ma parole.'],
     ['druide', 'Ta parole… J’ai un autre plan.'],
   ],
+  resume: 'La prêtresse refuse d’être rattachée et affronte le paladin. Elle l’endort avec le Sommeil de la lune. Il se réveille attaché près d’un feu de camp, lui promet de la laisser partir si elle le libère… mais elle a un autre plan.',
   xp: 40,
 }];
 // Sort spécial de la druide : gagne le duel d'un coup, puis se recharge pendant 2 chapitres

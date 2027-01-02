@@ -479,3 +479,5 @@ button.ennemi.mort { opacity: .35; }
 .rpg-panneau { background: rgba(16,11,10,.96); border: 1px solid #4a3b2c; border-radius: 6px; padding: 12px; display: grid; gap: 10px; }
 .rpg-panneau canvas { width: 100%; image-rendering: pixelated; border-radius: 4px; }
 .rpg-panneau[hidden] { display: none; }
+.histoire-ch p { margin: 4px 0; font-size: 14px; line-height: 1.45; }
+.rpg-icones button { width: 32px; height: 32px; font-size: 16px; }

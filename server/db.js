@@ -457,7 +457,8 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       a.inv ||= JSON.parse(JSON.stringify(RPG.INVENTAIRE)); a.or ??= 0;
       if (a.inv.paladin?.recipient) { a.inv.paladin.calice = a.inv.paladin.recipient; delete a.inv.paladin.recipient; }
       const dernierFini = RPG.CHAPITRES[(a.fini || []).slice(-1)[0]];
-      return { role, a, chapitre: ch ? { titre: ch.titre, recit: ch.recit, avant: ch.avant, ennemis: ch.ennemis.map(x => x.nom) } : null, suite: !ch, apres: dernierFini?.apres || null, nomsObjets: RPG.NOMS_OBJETS,
+      return { role, a, chapitre: ch ? { titre: ch.titre, recit: ch.recit, avant: ch.avant, ennemis: ch.ennemis.map(x => x.nom) } : null, suite: !ch, apres: dernierFini?.apres || null,
+        histoire: RPG.CHAPITRES.map((x, i) => ({ titre: x.titre, recit: x.recit, resume: x.resume, fait: (a.fini || []).includes(i), actuel: i === a.chapitre })).filter(x => x.fait || x.actuel), nomsObjets: RPG.NOMS_OBJETS,
         actions: { [role]: RPG.actionsPour(a, role) }, lieu: a.combat ? (a.combat.duel ? 'duel' : 'embuscade') : ch ? ch.lieu : dernierFini?.lieuApres || 'camp', recharge: a.recharge || {}, heros: Object.fromEntries(['paladin', 'druide'].map(k => [k, { ...RPG.HEROS[k], ...RPG.statsHeros(k, a.heros[k]), ...a.heros[k], xpNiveau: RPG.XP_NIVEAU(a.heros[k].niveau) }])),
         choisi: !!a.combat?.choix?.[role], attendLautre: !!a.combat && !!a.combat.choix?.[role] && !a.combat.choix?.[role === 'paladin' ? 'druide' : 'paladin'] };
     },
