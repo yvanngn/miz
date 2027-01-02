@@ -454,7 +454,9 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       let r = await one('select * from bulle_rpg where couple_id = $1', [moi.couple_id]);
       if (!r) { await q('insert into bulle_rpg (couple_id, etat) values ($1, $2) on conflict do nothing', [moi.couple_id, JSON.stringify(RPG.nouvelleAventure())]); r = await one('select * from bulle_rpg where couple_id = $1', [moi.couple_id]); }
       const a = r.etat, role = await this.roleDe(moi), ch = RPG.CHAPITRES[a.chapitre];
-      return { role, a, chapitre: ch ? { titre: ch.titre, recit: ch.recit } : null, suite: !ch,
+      a.inv ||= JSON.parse(JSON.stringify(RPG.INVENTAIRE)); a.or ??= 0;
+      const dernierFini = RPG.CHAPITRES[(a.fini || []).slice(-1)[0]];
+      return { role, a, chapitre: ch ? { titre: ch.titre, recit: ch.recit, avant: ch.avant, ennemis: ch.ennemis.map(x => x.nom) } : null, suite: !ch, apres: dernierFini?.apres || null, nomsObjets: RPG.NOMS_OBJETS,
         actions: RPG.ACTIONS, heros: Object.fromEntries(['paladin', 'druide'].map(k => [k, { ...RPG.HEROS[k], ...RPG.statsHeros(k, a.heros[k]), ...a.heros[k], xpNiveau: RPG.XP_NIVEAU(a.heros[k].niveau) }])),
         choisi: !!a.combat?.choix?.[role], attendLautre: !!a.combat && !!a.combat.choix?.[role] && !a.combat.choix?.[role === 'paladin' ? 'druide' : 'paladin'] };
     },

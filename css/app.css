@@ -383,7 +383,7 @@ button.refaire.oui { color: var(--or-clair); border-color: var(--or); background
 .rj i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#c23a36, #7d1f1d); transition: width .6s; }
 .rj.xp { height: 8px; } .rj.xp i { background: linear-gradient(#e2c46a, #a1842f); } .rj.xp span { display: none; }
 .rj span { position: relative; display: block; text-align: center; font-size: 11px; line-height: 14px; color: #fff; text-shadow: 0 1px 2px #000; }
-.ennemis { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
+.ennemis { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
 button.ennemi { display: grid; gap: 4px; padding: 8px 6px; min-height: 0; text-align: left; font-size: 13px; background: rgba(60,10,12,.5); border: 1px solid #5a2a26; box-shadow: none; }
 button.ennemi.vise { outline: 2px solid var(--or-clair); }
 button.ennemi.mort { opacity: .35; }
@@ -428,3 +428,24 @@ button.ennemi.mort { opacity: .35; }
 .lg td { border: 1px solid #4a3b2c; height: 34px; text-align: center; cursor: pointer; font-weight: 800; background: rgba(0,0,0,.3); user-select: none; }
 .lg td.non { color: #c0564f; } .lg td.oui { color: #5fc46f; background: rgba(79,154,91,.18); }
 .tuile.sceau { border-color: #8a6b3c; }
+
+/* La Chronique : scène en pixel art */
+.scene-rpg { position: relative; margin: 0 calc(-1 * max(0px, 0px)); border: 2px solid #4a3b2c; border-radius: 6px; overflow: hidden; background: #000; }
+.scene-rpg canvas { display: block; width: 100%; height: auto; aspect-ratio: 192 / 108; image-rendering: pixelated; }
+#dialogue { display: flex; margin: 0; gap: 8px; align-items: flex-start; padding: 8px; background: rgba(16,11,10,.92); border: 2px solid #c9a227; border-radius: 6px; cursor: pointer; animation: apparaitDe .25s ease-out; }
+#dialogue.droite { flex-direction: row-reverse; text-align: right; }
+#dialogue img { width: 64px; height: 64px; image-rendering: pixelated; flex: none; border: 1px solid #4a3b2c; background: #241a22; }
+#dialogue b { color: var(--or-clair); font-size: 13px; }
+#dialogue p { margin: 2px 0 4px; font-size: 14px; line-height: 1.35; }
+.suite-d { font-size: 11px; color: var(--doux); }
+.onglets-rpg { display: flex; gap: 6px; }
+.onglets-rpg button { flex: 1; min-height: 38px; padding: 4px 6px; font-size: 13px; background: rgba(0,0,0,.35); border: 1px solid #4a3b2c; box-shadow: none; color: var(--doux); }
+.onglets-rpg button.actif { color: var(--or-clair); border-color: var(--or); }
+.onglets-rpg [data-revoir] { flex: none; width: 44px; }
+.sac { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; margin-top: 6px; }
+.case-sac { position: relative; display: grid; justify-items: center; gap: 2px; padding: 6px 4px; background: rgba(0,0,0,.4); border: 1px solid #4a3b2c; border-radius: 4px; font-size: 11px; text-align: center; line-height: 1.15; }
+.case-sac img { width: 40px; height: 40px; image-rendering: pixelated; }
+.case-sac i { position: absolute; top: 2px; right: 4px; font-style: normal; font-weight: 800; color: var(--or-clair); font-size: 12px; }
+#dialogue[hidden] { display: none; }
+.scene-rpg { display: grid; gap: 0; }
+#dialogue { border-width: 2px 0 0; border-radius: 0; }

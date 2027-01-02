@@ -25,15 +25,35 @@ export const CHAPITRES = [{
     'Elle clame que c’est le seigneur qui le lui avait volé, quand il avait pillé son village et massacré les siens. Mais personne ne la croit.',
     'Sur la route, une embuscade de brigands les surprend. Pour s’en sortir, ils vont devoir collaborer.',
   ],
-  ennemis: [{ nom: 'Brigand', pv: 12, armure: 11, attaque: 3, degats: [6, 1] }, { nom: 'Brigand', pv: 12, armure: 11, attaque: 3, degats: [6, 1] }, { nom: 'Brigand', pv: 14, armure: 12, attaque: 4, degats: [6, 2] }],
-  xp: 60,
+  ennemis: [{ nom: 'Corbeau', arme: 'hache', pv: 10, armure: 11, attaque: 3, degats: [6, 1] }, { nom: 'Balafré', arme: 'dague', pv: 9, armure: 12, attaque: 4, degats: [4, 1] },
+    { nom: 'Renard', arme: 'arc', pv: 9, armure: 11, attaque: 4, degats: [6, 0] }, { nom: 'Borgne', arme: 'gourdin', pv: 11, armure: 10, attaque: 3, degats: [6, 2] }],
+  // 💡 Dialogues proposés par Claude, à valider par Yvan
+  avant: [
+    ['paladin', 'Avance, voleuse. Le seigneur t’attend au donjon, et ce récipient va retrouver son propriétaire.'],
+    ['druide', 'Son propriétaire ? Il l’a arraché aux miens, le soir où il a brûlé mon village.'],
+    ['paladin', 'Les voleurs ont toujours une belle histoire à raconter.'],
+    ['druide', 'Et les paladins croient toujours celui qui les paie.'],
+    ['brigand', 'Halte-là ! Un coffre en or et une elfe à vendre… Belle prise, chevalier. Lâche tout !'],
+    ['paladin', 'Quatre… Ils sont cachés partout. Reste derrière moi.'],
+    ['druide', 'Détache-moi les mains. Seul, tu n’y arriveras pas.'],
+    ['paladin', 'Si tu t’enfuis, je te retrouverai.'],
+    ['druide', 'Si je m’enfuis, tu seras mort avant. Alors, ces liens ?'],
+  ],
+  apres: [
+    ['druide', 'Tu vois ? La voleuse vient de te sauver la vie.'],
+    ['paladin', '… Merci. Mais ça ne change rien : tu viens avec moi au donjon.'],
+    ['druide', 'Alors regarde au moins ce qu’il y a dans leurs bourses, avant de me juger.'],
+  ],
+  butin: { or: 21, objets: { dague: 1, arc: 1, potion: 1 } },  xp: 60,
 }];
 export const XP_NIVEAU = n => 100 * n;   // XP pour passer du niveau n au suivant
 
 export const de = (rnd, f) => 1 + Math.floor(rnd() * f);
 
+export const INVENTAIRE = { paladin: { epee: 1, bouclier: 1, potion: 2, recipient: 1 }, druide: { baton: 1, herbes: 3 } };
+export const NOMS_OBJETS = { epee: 'Épée', bouclier: 'Bouclier', potion: 'Potion de soin', recipient: 'Récipient en or orné de bijoux', baton: 'Bâton de druide', herbes: 'Herbes de soin', dague: 'Dague', arc: 'Arc', bourse: 'Bourse' };
 export function nouvelleAventure() {
-  return { chapitre: 0, heros: { paladin: { niveau: 1, xp: 0 }, druide: { niveau: 1, xp: 0 } }, combat: null, tour: 0, log: [], fin: null };
+  return { inv: JSON.parse(JSON.stringify(INVENTAIRE)), or: 0, chapitre: 0, heros: { paladin: { niveau: 1, xp: 0 }, druide: { niveau: 1, xp: 0 } }, combat: null, tour: 0, log: [], fin: null };
 }
 export const statsHeros = (role, h) => { const b = HEROS[role], n = h.niveau - 1; return { pvMax: b.pv + 4 * n, armure: b.armure + Math.floor(n / 2), attaque: b.attaque + Math.floor(n / 2), degats: [b.degats[0], b.degats[1] + n] }; };
 
@@ -41,7 +61,7 @@ export function lancerCombat(a) {
   const ch = CHAPITRES[a.chapitre]; if (!ch) return a;
   const pv = r => statsHeros(r, a.heros[r]).pvMax;
   a.combat = { ennemis: ch.ennemis.map((x, i) => ({ ...x, id: i, pvMax: x.pv, entrave: 0 })), pv: { paladin: pv('paladin'), druide: pv('druide') }, choix: {}, tour: 1 };
-  a.fin = null; a.log = [{ t: 'recit', txt: 'Les brigands surgissent des fourrés ! Lancez les dés.' }];
+  a.fin = null; a.log = [{ t: 'recit', txt: 'Les brigands surgissent de leurs cachettes ! Lancez les dés.' }];
   return a;
 }
 
@@ -54,8 +74,8 @@ export function resoudre(a, rnd) {
     const d = de(rnd, 20), tot = d + bonus;
     if (d === 20 || (d !== 1 && tot >= cible.armure)) {
       const dg = (d === 20 ? 2 : 1) * (de(rnd, degats[0]) + degats[1]); cible.pv = Math.max(0, cible.pv - dg);
-      L.push({ t: 'jet', qui, action: nomAction, de: d, total: tot, seuil: cible.armure, ok: true, crit: d === 20, txt: `touche ${cible.nom} ${cible.id + 1} : −${dg} PV${cible.pv ? '' : ' · vaincu !'}` });
-    } else L.push({ t: 'jet', qui, action: nomAction, de: d, total: tot, seuil: cible.armure, ok: false, txt: d === 1 ? 'échec critique !' : `rate ${cible.nom} ${cible.id + 1}` });
+      L.push({ t: 'jet', qui, action: nomAction, de: d, total: tot, seuil: cible.armure, ok: true, crit: d === 20, txt: `touche ${cible.nom} : −${dg} PV${cible.pv ? '' : ' · vaincu !'}` });
+    } else L.push({ t: 'jet', qui, action: nomAction, de: d, total: tot, seuil: cible.armure, ok: false, txt: d === 1 ? 'échec critique !' : `rate ${cible.nom}` });
   };
   // héros
   if (c.pv.paladin <= 0) L.push({ t: 'info', qui: 'paladin', txt: 'est à terre' });
@@ -65,14 +85,14 @@ export function resoudre(a, rnd) {
   else if (vivants().length) {
     if (chD.action === 'ours') attaque('druide', P.druide.attaque + 1, [10, 2 + (a.heros.druide.niveau - 1)], cibleEnnemi(chD.cible), 'Forme d’ours');
     else if (chD.action === 'racines') { const e = cibleEnnemi(chD.cible), d = de(rnd, 20); if (d >= 9) e.entrave = 2;
-      L.push({ t: 'jet', qui: 'druide', action: 'Racines', de: d, total: d, seuil: 9, ok: d >= 9, txt: d >= 9 ? `entrave ${e.nom} ${e.id + 1} pour 2 tours` : 'les racines ne prennent pas' }); }
+      L.push({ t: 'jet', qui: 'druide', action: 'Racines', de: d, total: d, seuil: 9, ok: d >= 9, txt: d >= 9 ? `entrave ${e.nom} pour 2 tours` : 'les racines ne prennent pas' }); }
     else { const cible = chD.cible === 'druide' ? 'druide' : 'paladin', d1 = de(rnd, 6), d2 = de(rnd, 6), soin = d1 + d2 + 2 + (a.heros.druide.niveau - 1);
       const avant = c.pv[cible]; c.pv[cible] = Math.min(P[cible].pvMax, c.pv[cible] + soin);
       L.push({ t: 'soin', qui: 'druide', des: [d1, d2], txt: `soigne ${cible === 'druide' ? 'elle-même' : 'le paladin'} : +${c.pv[cible] - avant} PV` }); }
   } else if (chD.action === 'soigner') { /* combat gagné avant son action */ }
   // ennemis
   for (const e of vivants()) {
-    if (e.entrave > 0) { e.entrave--; L.push({ t: 'info', qui: 'ennemi', txt: `${e.nom} ${e.id + 1} se débat dans les racines` }); continue; }
+    if (e.entrave > 0) { e.entrave--; L.push({ t: 'info', qui: 'ennemi', txt: `${e.nom} se débat dans les racines` }); continue; }
     let cible = chP.action === 'provoquer' && c.pv.paladin > 0 ? 'paladin' : (c.pv.druide > 0 && rnd() < .5) || c.pv.paladin <= 0 ? 'druide' : 'paladin';
     const armure = P[cible].armure + (cible === 'paladin' && chP.action === 'provoquer' ? 3 : 0), d = de(rnd, 20), tot = d + e.attaque;
     if (d === 20 || (d !== 1 && tot >= armure)) {
@@ -80,13 +100,16 @@ export function resoudre(a, rnd) {
       let txt;
       if (cible === 'druide' && chP.action === 'bouclier' && c.pv.paladin > 0) { dg = Math.ceil(dg / 2); cible = 'paladin'; txt = `vise la druide, le bouclier du paladin encaisse : −${dg} PV`; }
       c.pv[cible] = Math.max(0, c.pv[cible] - dg);
-      L.push({ t: 'jet', qui: 'ennemi', action: `${e.nom} ${e.id + 1}`, de: d, total: tot, seuil: armure, ok: true, crit: d === 20, txt: txt || `frappe ${cible === 'druide' ? 'la druide' : 'le paladin'} : −${dg} PV` });
-    } else L.push({ t: 'jet', qui: 'ennemi', action: `${e.nom} ${e.id + 1}`, de: d, total: tot, seuil: armure, ok: false, txt: `rate ${cible === 'druide' ? 'la druide' : 'le paladin'}` });
+      L.push({ t: 'jet', qui: 'ennemi', action: `${e.nom}`, de: d, total: tot, seuil: armure, ok: true, crit: d === 20, txt: txt || `frappe ${cible === 'druide' ? 'la druide' : 'le paladin'} : −${dg} PV` });
+    } else L.push({ t: 'jet', qui: 'ennemi', action: `${e.nom}`, de: d, total: tot, seuil: armure, ok: false, txt: `rate ${cible === 'druide' ? 'la druide' : 'le paladin'}` });
   }
   c.choix = {}; c.tour++;
   if (!vivants().length) {
     const ch = CHAPITRES[a.chapitre]; a.fin = 'victoire'; L.push({ t: 'fin', txt: `Victoire ! Les brigands sont vaincus. +${ch.xp} XP chacun.` });
     for (const r of ['paladin', 'druide']) { const h = a.heros[r]; h.xp += ch.xp; while (h.xp >= XP_NIVEAU(h.niveau)) { h.xp -= XP_NIVEAU(h.niveau); h.niveau++; L.push({ t: 'fin', txt: `${HEROS[r].nom} passe niveau ${h.niveau} !` }); } }
+    if (ch.butin) { a.or = (a.or || 0) + ch.butin.or; a.inv ||= JSON.parse(JSON.stringify(INVENTAIRE)); for (const [k, n] of Object.entries(ch.butin.objets)) a.inv.paladin[k] = (a.inv.paladin[k] || 0) + n;
+      L.push({ t: 'fin', txt: `Butin : ${ch.butin.or} pièces d’or, ${Object.keys(ch.butin.objets).map(k => NOMS_OBJETS[k].toLowerCase()).join(', ')}.` }); }
+    a.fini = [...(a.fini || []), a.chapitre];
     a.chapitre++; a.combat = null;
   } else if (c.pv.paladin <= 0 && c.pv.druide <= 0) { a.fin = 'defaite'; L.push({ t: 'fin', txt: 'Vous êtes tombés… Les brigands vous dépouillent. Relevez-vous et retentez le combat.' }); a.combat = null; }
   return L;

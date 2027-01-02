@@ -1,4 +1,5 @@
 // Pour nous — interface (une seule page, mobile d'abord)
+import { dessinerScene, imagePortrait, imageObjet } from './rpg-art.js';
 import { api, get, connecte, setJeton, urlAvecJeton } from './api.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -247,6 +248,8 @@ async function vueRpg(anim = false) {
   const r = await essai(() => api('rpg')); if (!r || S.tab !== 'jeux' || S.sous !== 'rpg') return;
   const acc = S.acc || await essai(chargerAccueil), a = r.a, c = a.combat, moi = r.role, lui = moi === 'paladin' ? 'druide' : 'paladin';
   const noms = { [moi]: 'Toi', [lui]: e(acc?.lui?.nom || 'l’autre') };
+  const vuKey = k => 'bulle_rpg_vu_' + k;
+  const dejaVu = k => { try { return !!localStorage.getItem(vuKey(k)); } catch { return true; } };
   const fiche = k => { const h = r.heros[k], pv = c ? c.pv[k] : h.pvMax; return `<div class="fiche-h ${k} ${c && pv <= 0 ? 'ko' : ''}"><div><b>${k === 'paladin' ? '🛡️ Paladin' : '🌿 Druide'}</b> <span class="doux">niv. ${h.niveau}</span><div class="doux">${noms[k]}</div></div>
     ${barre(pv, h.pvMax, 'pv')}${barre(h.xp, h.xpNiveau, 'xp')}<div class="doux" style="font-size:12px">Armure ${h.armure} · Attaque +${h.attaque}</div></div>`; };
   const dernier = [...(a.log || [])].reverse().find(x => x.t === 'tour');
@@ -255,7 +258,7 @@ async function vueRpg(anim = false) {
   if (c) {
     const ch = c.choix || {}, fait = r.choisi;
     scene = `<section class="carte pile"><div class="etiquette">Combat · tour ${c.tour}</div>
-      <div class="ennemis">${c.ennemis.map(x => `<button class="ennemi ${x.pv <= 0 ? 'mort' : ''} ${S.rpgCible === x.id ? 'vise' : ''}" data-cible="${x.id}" ${x.pv <= 0 ? 'disabled' : ''}><b>🗡️ ${e(x.nom)} ${x.id + 1}</b>${x.entrave ? '<span class="doux">🌱 entravé</span>' : ''}${barre(x.pv, x.pvMax, 'pv')}</button>`).join('')}</div>
+      <div class="ennemis">${c.ennemis.map(x => `<button class="ennemi ${x.pv <= 0 ? 'mort' : ''} ${S.rpgCible === x.id ? 'vise' : ''}" data-cible="${x.id}" ${x.pv <= 0 ? 'disabled' : ''}><b>🗡️ ${e(x.nom)}</b>${x.entrave ? '<span class="doux">🌱 entravé</span>' : ''}${barre(x.pv, x.pvMax, 'pv')}</button>`).join('')}</div>
       ${fait ? `<p class="doux">✅ Ton action est choisie. ${r.attendLautre ? `On attend ${noms[lui]} pour lancer les dés…` : ''}</p>`
         : c.pv[moi] <= 0 ? `<p class="doux">Tu es à terre… ${moi === 'paladin' ? 'La druide peut te soigner.' : 'Le paladin doit tenir seul.'}</p><button class="contour" data-act="${moi === 'paladin' ? 'bouclier' : 'soigner'}">Passer mon tour</button>`
         : `<div class="etiquette">Ton action</div><div class="actions-rpg">${Object.entries(r.actions[moi]).map(([k, x]) => `<button class="contour ${S.rpgAction === k ? 'actif' : ''}" data-act="${k}"><b>${x.nom}</b><span class="doux">${e(x.aide)}</span></button>`).join('')}</div>
@@ -264,13 +267,33 @@ async function vueRpg(anim = false) {
           <button class="plein" id="valider" ${S.rpgAction && (r.actions[moi][S.rpgAction].cible == null || S.rpgCible != null) ? '' : 'disabled'}>🎲 Valider mon action</button>`}
       ${ch[lui] ? `<p class="doux">${noms[lui]} a choisi son action (secrète jusqu’aux dés).</p>` : ''}</section>`;
   } else if (r.suite) scene = `<section class="carte pile rose"><h3>À suivre…</h3><p class="doux">La suite de l’histoire n’est pas encore écrite.</p></section>`;
-  else scene = `<section class="carte pile">${a.fin === 'defaite' ? '<h3>💀 Vous êtes tombés…</h3><p class="doux">Relevez-vous et retentez le combat.</p>' : ''}<button class="plein" id="combat">⚔️ ${a.fin === 'defaite' ? 'Retenter le combat' : 'Affronter l’embuscade'}</button></section>`;
-  app.innerHTML = `<div class="pile apparait">${retour('jeux', 'Jeux')}<h1>La Chronique</h1>${recit}
+  else scene = `<section class="carte pile">${a.fin === 'defaite' ? '<h3>💀 Vous êtes tombés…</h3><p class="doux">Relevez-vous et retentez le combat.</p>' : ''}<button class="plein" id="combat" ${!a.tour && r.chapitre && !dejaVu('avant' + a.chapitre) ? 'hidden' : ''}>⚔️ ${a.fin === 'defaite' ? 'Retenter le combat' : 'Affronter l’embuscade'}</button></section>`;
+  const dialogueAuto = !c && r.chapitre && !a.tour && !dejaVu('avant' + a.chapitre) ? { k: 'avant' + a.chapitre, l: r.chapitre.avant }
+    : !c && a.fin === 'victoire' && r.apres && !dejaVu('apres' + (a.fini || []).slice(-1)[0]) ? { k: 'apres' + (a.fini || []).slice(-1)[0], l: r.apres } : null;
+  const onglet = S.rpgOnglet || 'scene';
+  app.innerHTML = `<div class="pile apparait">${retour('jeux', 'Jeux')}<h1>La Chronique</h1>
+    <div class="scene-rpg"><canvas id="scene" width="192" height="108"></canvas><div id="dialogue" hidden></div></div>
+    <div class="onglets-rpg">${[['scene', '⚔️ Scène'], ['carte', '🗺️ Carte'], ['sac', '🎒 Inventaire']].map(([k, t]) => `<button class="${onglet === k ? 'actif' : ''}" data-ong="${k}">${t}</button>`).join('')}
+      ${r.chapitre?.avant || r.apres ? '<button data-revoir>💬</button>' : ''}</div>
+    ${onglet === 'sac' ? `<section class="carte pile"><div class="etiquette">Inventaires · 🪙 ${a.or || 0} pièces d’or en commun</div>
+      ${['paladin', 'druide'].map(k => `<div><b>${k === 'paladin' ? '🛡️ Paladin' : '🌿 Druide'}</b> <span class="doux">${noms[k]}</span><div class="sac">${Object.entries(a.inv[k] || {}).filter(([, n]) => n > 0).map(([o, n]) => `<div class="case-sac" title="${e(r.nomsObjets[o] || o)}"><img src="${imageObjet(o, 4)}" alt=""><span>${e(r.nomsObjets[o] || o)}</span>${n > 1 ? `<i>×${n}</i>` : ''}</div>`).join('')}</div></div>`).join('')}</section>` : ''}
+    ${recit}
     ${a.fin === 'victoire' ? `<section class="carte rose"><h3>🏆 Victoire !</h3><p class="doux">Les brigands sont vaincus.</p></section>` : ''}
     <div class="duo-heros">${fiche('paladin')}${fiche('druide')}</div>${scene}
     ${dernier ? `<section class="carte pile"><div class="etiquette">Dernier tour · les dés</div><ul class="des-rpg ${anim ? 'roule' : ''}">${dernier.lignes.map(l => ligneRpg(l, noms)).join('')}</ul></section>` : ''}
     ${(a.log || []).filter(x => x.t === 'tour').length > 1 ? `<details class="carte"><summary><b>Tours précédents</b></summary>${[...a.log].filter(x => x.t === 'tour').reverse().slice(1).map(t => `<div class="etiquette" style="margin-top:10px">Tour ${t.n}</div><ul class="des-rpg">${t.lignes.map(l => ligneRpg(l, noms)).join('')}</ul>`).join('')}</details>` : ''}</div>`;
   brancherRetour();
+  const cv = $('#scene'); dessinerScene(cv, onglet === 'carte' || !c ? { lieu: onglet === 'carte' ? 'carte' : 'embuscade', etape: a.chapitre, heros: { paladin: { pv: r.heros.paladin.pvMax, pvMax: r.heros.paladin.pvMax }, druide: { pv: r.heros.druide.pvMax, pvMax: r.heros.druide.pvMax } }, ennemis: !c && !a.fini?.length ? (r.chapitre?.ennemis || []).map(() => ({ pv: 1, pvMax: 1 })) : [] }
+    : { heros: { paladin: { pv: c.pv.paladin, pvMax: r.heros.paladin.pvMax }, druide: { pv: c.pv.druide, pvMax: r.heros.druide.pvMax } }, ennemis: c.ennemis });
+  $$('[data-ong]').forEach(b => b.onclick = () => { S.rpgOnglet = b.dataset.ong; vueRpg(); });
+  const jouerDialogue = (d, fini) => { const box = $('#dialogue'); let i = 0;
+    const montrer = () => { const [qui, txt] = d.l[i], nom = qui === 'paladin' ? 'Le paladin' : qui === 'druide' ? 'La prêtresse' : 'Un brigand', droite = qui === 'brigand';
+      box.hidden = false; box.className = droite ? 'droite' : '';
+      box.innerHTML = `<img src="${imagePortrait(qui, 4, droite)}" alt=""><div><b>${e(nom)}</b><p>${e(txt)}</p><span class="suite-d">${i + 1}/${d.l.length} · touche pour continuer ▸</span></div>`; };
+    box.onclick = () => { i++; if (i < d.l.length) return montrer(); box.hidden = true; try { localStorage.setItem(vuKey(d.k), '1'); } catch {} fini?.(); };
+    montrer(); };
+  if (dialogueAuto) jouerDialogue(dialogueAuto, () => vueRpg());
+  $('[data-revoir]')?.addEventListener('click', () => jouerDialogue(a.fin === 'victoire' && r.apres ? { k: 'x', l: r.apres } : { k: 'x', l: r.chapitre.avant }));
   $('#combat')?.addEventListener('click', () => essai(async () => { await api('rpg_commencer'); S.rpgAction = S.rpgCible = null; vueRpg(); }));
   $$('[data-act]').forEach(b => b.onclick = () => { S.rpgAction = b.dataset.act; S.rpgCible = null; if (b.textContent.includes('Passer')) return envoyer(); vueRpg(); });
   $$('.ennemi[data-cible]').forEach(b => b.onclick = () => { if (!S.rpgAction || r.actions[moi][S.rpgAction]?.cible !== 'ennemi') return toast('Choisis d’abord une action'); S.rpgCible = +b.dataset.cible; vueRpg(); });
