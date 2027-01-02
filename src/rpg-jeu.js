@@ -31,12 +31,15 @@ export function creerJeu(racine, rappels) {
     // tout ce qui est sur la scène, trié par profondeur (y des pieds)
     const objets = [];
     J.ennemis.forEach((e, i) => { const [x, y] = POS_ENNEMIS[i] || [200, 120];
-      if (e.pv <= 0) { if (e.vaincu !== false) objets.push({ y: y - 30, f: () => { ctx.fillStyle = '#3b2a1c'; ctx.fillRect(x - 10, y - 2, 22, 3); ctx.fillStyle = '#9a2b27'; ctx.fillRect(x - 4, y - 3, 8, 2); } }); return; }
+      if (e.pv <= 0) { if (e.vaincu !== false && (J.cachesVisibles || e.visible || J.montrerPv)) objets.push({ y: y - 30, f: () => { ctx.fillStyle = '#3b2a1c'; ctx.fillRect(x - 10, y - 2, 22, 3); ctx.fillStyle = '#9a2b27'; ctx.fillRect(x - 4, y - 3, 8, 2); crane(x - 4, y - 14); if (J.montrerPv) nom(e.nom, x, y + 2, '#8a8078'); } }); return; }
       if (!J.cachesVisibles && !e.visible) return;
       objets.push({ y, f: () => {
         perso(ctx, 'brigand', x, y, { dir: -1, pas: 0, arme: ARMES[i], capuche: CAPUCHES[i], secoue: secousse('e' + i) });
         if (e.entrave) { ctx.fillStyle = '#5aa866'; for (let k = -8; k < 10; k += 3) { ctx.fillRect(x + k, y - 10 + (k % 2), 2, 10); ctx.fillStyle = k % 2 ? '#8fd07a' : '#5aa866'; } }
+        if (J.acteur === 'e' + i) halo(x, y);
         barre(x - 10, y - 48, e.pv, e.pvMax, '#d8453e');
+        if (J.montrerPv) { nom(`${e.nom} ${e.pv}/${e.pvMax}`, x, y + 2, J.clignote === 'e' + i && Math.floor(J.t / 90) % 2 ? '#ffffff' : '#e8d9c0');
+          const vise = J.intentions?.[i]; if (vise && !J.enTour) intention(x + 12, y - 54, e.entrave ? null : vise); }
         if (J.cibleVisee === i) { const b = Math.floor(J.t / 250) % 2; ctx.fillStyle = '#14101a'; ctx.fillRect(x - 4, y - 59 - b, 9, 5); ctx.fillStyle = '#ffe14d'; ctx.fillRect(x - 3, y - 58 - b, 7, 3); ctx.fillRect(x - 1, y - 55 - b, 3, 2); }
       } });
     });
@@ -45,10 +48,11 @@ export function creerJeu(racine, rappels) {
       objets.push({ y: h.y, f: () => {
         const pas = h.marche ? Math.floor(J.t / 130) % 4 : 0, dir = L === 'duel' ? (k === 'paladin' ? -1 : 1) : h.dir || 1;
         if (h.attache) { ctx.fillStyle = '#3b2818'; ctx.fillRect(h.x - 2, h.y - 50, 5, 52); ctx.fillStyle = '#56402a'; ctx.fillRect(h.x - 2, h.y - 50, 1, 52); }
+        if (J.acteur === k) halo(h.x, h.y);
         perso(ctx, k, h.x, h.y, { dir, pas, alpha: h.dort ? .55 : h.pv <= 0 ? .45 : 1, liee: h.liee || h.attache, secoue: secousse(k) });
         if (h.attache) { ctx.fillStyle = '#c9a66b'; for (const dy of [18, 22, 26]) ctx.fillRect(h.x - 8, h.y - 44 + dy, 17, 1); }
         if (h.dort) { ctx.fillStyle = '#cfd8ff'; const z = Math.floor(J.t / 450) % 3; for (let q = 0; q <= z; q++) { ctx.fillRect(h.x + 10 + q * 4, h.y - 46 - q * 5, 3, 1); ctx.fillRect(h.x + 12 + q * 4, h.y - 45 - q * 5, 1, 1); ctx.fillRect(h.x + 10 + q * 4, h.y - 44 - q * 5, 3, 1); } }
-        if (J.montrerPv) barre(h.x - 10, h.y - 48, h.pv, h.pvMax, k === 'paladin' ? '#e2b33c' : '#4fbf64');
+        if (J.montrerPv) { barre(h.x - 10, h.y - 48, h.pv, h.pvMax, k === 'paladin' ? '#e2b33c' : '#4fbf64'); nom(`${Math.max(0, h.pv)}/${h.pvMax}`, h.x, h.y + 2, J.clignote === k && Math.floor(J.t / 90) % 2 ? '#ffffff' : k === 'paladin' ? '#f3d67a' : '#a8e6a0'); }
       } });
     }
     objets.sort((a, b) => a.y - b.y).forEach(o => o.f());
@@ -61,13 +65,24 @@ export function creerJeu(racine, rappels) {
       const p = f.age / f.vie;
       if (f.type === 'de') { const roule = f.age < 540, v = roule ? 1 + Math.floor((J.t / 55) % (f.faces || 20)) : f.valeur, y = f.y - 14 - Math.round(10 * Math.sin(Math.min(1, f.age / 540) * Math.PI));
         de(f.x, y, v, f.faces || 20, !roule && f.valeur === 20 && f.faces !== 6 ? '#f2c94c' : !roule && f.valeur === 1 && f.faces !== 6 ? '#c0403a' : f.faces === 6 ? '#cfe8c8' : '#efe3c6', roule); }
-      else if (f.type === 'nombre' && f.age > (f.retard || 0)) { const q = (f.age - (f.retard || 0)) / (f.vie - (f.retard || 0)); texte(f.txt, f.x, f.y - 8 - Math.round(q * 14), f.coul, 2); }
+      else if (f.type === 'nombre' && f.age > (f.retard || 0)) { const q = (f.age - (f.retard || 0)) / (f.vie - (f.retard || 0)); texte(f.txt, f.x, f.y - 8 - Math.round(q * 14), f.coul, 3); }
+      else if (f.type === 'mot') { const q = p; ctx.font = 'bold 8px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#14101a'; ctx.fillText(f.txt, f.x + 1, f.y - Math.round(q * 8) + 1); ctx.fillStyle = f.coul; ctx.fillText(f.txt, f.x, f.y - Math.round(q * 8)); ctx.textAlign = 'left'; }
       else if (f.type === 'eclat') { const r = 3 + Math.round(p * 9); for (let a = 0; a < 8; a++) { ctx.fillStyle = a % 2 ? f.coul : '#ffffff'; ctx.fillRect(Math.round(f.x + Math.cos(a * .8) * r), Math.round(f.y + Math.sin(a * .8) * r), 2, 2); } }
       else if (f.type === 'lune') { ctx.fillStyle = `rgba(190,205,255,${.55 * Math.sin(p * Math.PI)})`; ctx.fillRect(0, 0, W, H); }
       else if (f.type === 'fondu') { ctx.fillStyle = `rgba(0,0,0,${Math.sin(p * Math.PI)})`; ctx.fillRect(0, 0, W, H); }
     }
     if (J.titre) { ctx.fillStyle = 'rgba(8,5,12,.6)'; ctx.fillRect(0, 70, W, 34); ctx.fillStyle = '#c9a227'; ctx.fillRect(0, 70, W, 1); ctx.fillRect(0, 103, W, 1);
       ctx.font = 'bold 16px Georgia, serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#14101a'; ctx.fillText(J.titre, W / 2 + 1, 93); ctx.fillStyle = '#f3e6a6'; ctx.fillText(J.titre, W / 2, 92); ctx.textAlign = 'left'; }
+  }
+  function nom(t, x, y, coul) { ctx.font = 'bold 7px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(8,5,12,.75)'; const w = ctx.measureText(t).width; ctx.fillRect(Math.round(x - w / 2 - 2), y, Math.ceil(w + 4), 9); ctx.fillStyle = coul; ctx.fillText(t, x, y + 7); ctx.textAlign = 'left'; }
+  function halo(x, y) { const a = .35 + .25 * Math.sin(J.t / 120); ctx.fillStyle = `rgba(255,225,120,${a})`; for (let j = -3; j <= 3; j++) { const w = Math.round(14 * Math.sqrt(1 - (j / 3.5) ** 2)); ctx.fillRect(x - w, y + j, 2 * w, 1); } }
+  function crane(x, y) { const g = ['.kkkkkk.', 'kwwwwwwk', 'kwkwwkwk', 'kwwwwwwk', '.kwkkwk.', '..kkkk..']; g.forEach((r, j) => [...r].forEach((c, i) => { if (c === '.') return; ctx.fillStyle = c === 'k' ? '#14101a' : '#e8e0d0'; ctx.fillRect(x + i, y + j, 1, 1); })); }
+  // intention d'un brigand : une épée de la couleur de sa cible (or = paladin, vert = prêtresse)
+  function intention(x, y, cible) {
+    ctx.fillStyle = 'rgba(8,5,12,.8)'; ctx.fillRect(x - 1, y - 1, 11, 11);
+    if (!cible) { ctx.fillStyle = '#8fd07a'; ctx.fillRect(x + 1, y + 6, 7, 2); ctx.fillRect(x + 2, y + 2, 1, 4); ctx.fillRect(x + 6, y + 3, 1, 3); return; }
+    const c = cible === 'paladin' ? '#f3c94a' : '#6fd47a', b = Math.floor(J.t / 300) % 2;
+    ctx.fillStyle = c; for (let k = 0; k < 6; k++) ctx.fillRect(x + 2 + k, y + 7 - k - b, 1, 1); ctx.fillRect(x + 1, y + 6 - b, 3, 1); ctx.fillRect(x + 2, y + 5 - b, 1, 3); ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 7, y + 1 - b, 1, 1);
   }
   function barre(x, y, v, max, coul) { ctx.fillStyle = '#14101a'; ctx.fillRect(x - 1, y - 1, 22, 4); ctx.fillStyle = '#3a2a24'; ctx.fillRect(x, y, 20, 2); ctx.fillStyle = coul; ctx.fillRect(x, y, Math.max(0, Math.round(20 * v / max)), 2); }
   function de(x, y, v, faces, fond, roule) {
@@ -102,27 +117,54 @@ export function creerJeu(racine, rappels) {
   async function dialogue(lignes) { calque.classList.add('actif'); for (const [qui, txt] of lignes) { if (qui === 'brigand') J.cachesVisibles = true; await bulle(qui === 'brigand' ? 'e0' : qui, txt); } calque.classList.remove('actif'); }
   const pause = ms => new Promise(r => setTimeout(r, ms));
   async function fondu(milieu) { J.effets.push({ type: 'fondu', age: 0, vie: 900 }); await pause(450); milieu?.(); await pause(450); }
-  async function rejouer(lignes) {
+  // raconte un tour action par action : bandeau de texte, acteur qui s'avance, cible qui clignote
+  let accelere = false;
+  const attendre = ms => accelere ? pause(Math.min(ms, 120)) : pause(ms);
+  function bandeau(html) { let b = calque.querySelector('.bandeau-combat'); if (!b) { b = document.createElement('div'); b.className = 'bandeau-combat'; calque.append(b); } b.innerHTML = html; return b; }
+  async function avancer(qui, vers) {
+    const h = J.heros[qui]; if (!h) return () => {};
+    const x0 = h.x, dx = vers ? Math.sign(ancre(vers)[0] - h.x) * 10 : 8; h.vx = x0 + dx; await attendre(220);
+    return async () => { h.vx = x0; await attendre(160); };
+  }
+  async function rejouer(lignes, { texte: tx = () => '' } = {}) {
+    accelere = false; J.enTour = true; calque.classList.add('tour');
+    const passer = () => { accelere = true; }; calque.addEventListener('click', passer);
     for (const l of lignes) {
+      if (l.t === 'fin') continue;
+      if (l.t === 'info') { J.acteur = /^e/.test(l.qui) ? l.qui : l.qui; bandeau(tx(l)); await attendre(1100); J.acteur = null; continue; }
       if (l.t !== 'jet' && l.t !== 'soin') continue;
-      const [x, y] = ancre(/^e|ennemi/.test(l.qui) ? (l.qui === 'ennemi' ? 'e0' : l.qui) : l.qui);
+      const acteur = l.qui === 'ennemi' ? 'e0' : l.qui; J.acteur = acteur; J.clignote = l.cible || null;
+      bandeau(tx(l, 'avant'));
+      const retour = await avancer(acteur, l.cible);
+      const [x, y] = ancre(acteur);
       if (l.t === 'jet') {
-        J.effets.push({ type: 'de', x: x - 7, y, valeur: l.de, age: 0, vie: 1200 }); if (l.sort) J.effets.push({ type: 'lune', age: 0, vie: 1400 });
-        await pause(600);
+        J.effets.push({ type: 'de', x: x - 7, y, valeur: l.de, age: 0, vie: 1300 }); if (l.sort) J.effets.push({ type: 'lune', age: 0, vie: 1400 });
+        await attendre(650);
         const [cx, cy] = ancre(l.cible ?? 'e0');
-        if (l.ok && l.dg) { J.effets.push({ type: 'coup', cible: l.cible, age: 0, vie: 400 }, { type: 'nombre', txt: '-' + l.dg, x: cx - 6, y: cy + 10, coul: l.crit ? '#ffd24a' : '#ff6a5a', age: 0, vie: 1000 }, { type: 'eclat', x: cx, y: cy + 22, coul: '#fff2b0', age: 0, vie: 320 });
-          const c = String(l.cible).startsWith('e') ? J.ennemis[+String(l.cible).slice(1)] : J.heros[l.cible]; if (c) c.pv = Math.max(l.cible === 'druide' && J.lieu === 'duel' ? 1 : 0, c.pv - l.dg); }
+        if (l.ok && l.dg) { J.effets.push({ type: 'coup', cible: l.cible, age: 0, vie: 400 }, { type: 'nombre', txt: '-' + l.dg, x: cx - 8, y: cy + 8, coul: l.crit ? '#ffd24a' : '#ff6a5a', age: 0, vie: 1500 }, { type: 'eclat', x: cx, y: cy + 22, coul: '#fff2b0', age: 0, vie: 320 });
+          if (l.crit) J.effets.push({ type: 'mot', txt: 'CRITIQUE !', x: cx, y: cy - 4, coul: '#ffd24a', age: 0, vie: 1500 });
+          const c = String(l.cible).startsWith('e') ? J.ennemis[+String(l.cible).slice(1)] : J.heros[l.cible]; if (c) c.pv = Math.max(l.cible === 'druide' && J.lieu === 'duel' ? 1 : 0, c.pv - l.dg);
+          if (c && c.pv <= 0 && String(l.cible).startsWith('e')) J.effets.push({ type: 'mot', txt: 'VAINCU', x: cx, y: cy + 4, coul: '#ff9a8a', age: 0, vie: 1500 }); }
         else if (l.ok && l.sort) J.heros.paladin.dort = true;
-        else if (l.ok) { const e = J.ennemis[+String(l.cible).slice(1)]; if (e) e.entrave = 2; J.effets.push({ type: 'eclat', x: cx, y: cy + 36, coul: '#8fd07a', age: 0, vie: 500 }); }
-        else J.effets.push({ type: 'nombre', txt: l.de === 1 ? '1!' : '-0', x: cx - 6, y: cy + 10, coul: '#d8d0c4', age: 0, vie: 900 });
-        await pause(560);
+        else if (l.ok) { const e = J.ennemis[+String(l.cible).slice(1)]; if (e) e.entrave = 2; J.effets.push({ type: 'mot', txt: 'ENTRAVÉ', x: cx, y: cy + 4, coul: '#8fd07a', age: 0, vie: 1400 }); }
+        else J.effets.push({ type: 'mot', txt: l.de === 1 ? 'ÉCHEC !' : 'RATÉ', x: cx, y: cy + 4, coul: '#d8d0c4', age: 0, vie: 1300 });
+        bandeau(tx(l, 'apres'));
+        await attendre(1000);
       } else {
-        if (!l.objet) { J.effets.push({ type: 'de', faces: 6, x: x - 14, y, valeur: l.des[0], age: 0, vie: 1100 }, { type: 'de', faces: 6, x: x + 2, y, valeur: l.des[1], age: 0, vie: 1100 }); await pause(600); } else await pause(250); const [cx, cy] = ancre(l.cible || 'paladin');
-        J.effets.push({ type: 'nombre', txt: '+' + (l.gain ?? 0), x: cx - 6, y: cy + 10, coul: '#8fe08a', age: 0, vie: 1000 }, { type: 'eclat', x: cx, y: cy + 22, coul: '#8fe08a', age: 0, vie: 400 });
+        if (!l.objet) { J.effets.push({ type: 'de', faces: 6, x: x - 14, y, valeur: l.des[0], age: 0, vie: 1100 }, { type: 'de', faces: 6, x: x + 2, y, valeur: l.des[1], age: 0, vie: 1100 }); await attendre(650); } else await attendre(250);
+        const [cx, cy] = ancre(l.cible || 'paladin');
+        J.effets.push({ type: 'nombre', txt: '+' + (l.gain ?? 0), x: cx - 8, y: cy + 8, coul: '#8fe08a', age: 0, vie: 1500 }, { type: 'eclat', x: cx, y: cy + 22, coul: '#8fe08a', age: 0, vie: 400 });
         const h = J.heros[l.cible || 'paladin']; if (h) h.pv = Math.min(h.pvMax, h.pv + (l.gain ?? 0));
-        await pause(520);
+        bandeau(tx(l, 'apres')); await attendre(1000);
       }
+      await retour(); J.acteur = null; J.clignote = null;
     }
+    calque.removeEventListener('click', passer); calque.classList.remove('tour'); calque.querySelector('.bandeau-combat')?.remove(); J.enTour = false;
+  }
+  // carte de bilan : reste jusqu'à ce qu'on la ferme
+  function bilan(html) {
+    return new Promise(fin => { const d = document.createElement('div'); d.className = 'bilan-tour'; d.innerHTML = html + '<button class="plein">Continuer</button>'; calque.append(d); calque.classList.add('actif');
+      d.querySelector('button').onclick = ev => { ev.stopPropagation(); d.remove(); calque.classList.remove('actif'); fin(); }; });
   }
   function toucher(ev) {
     if (calque.classList.contains('actif')) return;
@@ -137,5 +179,5 @@ export function creerJeu(racine, rappels) {
   const garde = setInterval(() => { if (!document.body.contains(cv)) { cancelAnimationFrame(raf); clearInterval(garde); } }, 1000);
   function jet(x, y, valeur) { J.effets.push({ type: 'de', x: x - 7, y, valeur, age: 0, vie: 1400 }); return pause(900); }
   function gain(x, y, txt, coul = '#ffe14d') { J.effets.push({ type: 'nombre', txt, x: x - 6, y, coul, age: 0, vie: 1200 }, { type: 'eclat', x, y: y + 8, coul, age: 0, vie: 400 }); }
-  return { J, dialogue, bulle, rejouer, pause, fondu, jet, gain, W, H };
+  return { J, dialogue, bulle, rejouer, bilan, pause, fondu, jet, gain, W, H };
 }

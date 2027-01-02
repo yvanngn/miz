@@ -495,3 +495,14 @@ button.ennemi.mort { opacity: .35; }
 .votes { display: grid; gap: 6px; }
 .votes button { min-height: 38px; padding: 6px 10px; font-size: 13px; text-align: left; }
 .votes button.actif { outline: 2px solid var(--or-clair); }
+
+.calque.tour { pointer-events: auto; }
+.bandeau-combat { position: absolute; left: 0; right: 0; bottom: 0; padding: 7px 10px; background: rgba(10,7,12,.88); border-top: 2px solid #c9a227; font-size: 13px; line-height: 1.35; color: #f0e6d2; animation: apparaitDe .15s ease-out; }
+.bandeau-combat .calc { color: #a99c88; font-size: 11px; } .bandeau-combat .dg { color: #ff7a6a; } .bandeau-combat .sn { color: #8fe08a; font-weight: 800; } .bandeau-combat .rate { color: #b8b0a4; }
+.bilan-tour { padding: 10px 12px; background: rgba(12,8,12,.95); border: 2px solid #c9a227; border-radius: 8px; display: grid; gap: 6px; align-content: start; font-size: 13px; animation: apparaitDe .2s ease-out; }
+.bilan-tour ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.bilan-tour .dg { color: #ff7a6a; font-weight: 800; } .bilan-tour .sn { color: #8fe08a; font-weight: 800; }
+.bilan-tour button { min-height: 38px; }
+.bilan-pv { border-top: 1px solid #3b3026; padding-top: 6px; }
+.legende { font-size: 11px; } .legende .vp { color: #f3c94a; } .legende .vd { color: #6fd47a; }
+

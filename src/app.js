@@ -286,6 +286,7 @@ async function vueRpg() {
     const vivants = c ? c.ennemis.filter(x => x.pv > 0).length : 0;
     $('#etat').innerHTML = `<div class="ligne entre"><b>${e(ch)}</b><span class="doux">${c ? (c.duel ? `Duel · tour ${c.tour}` : `Tour ${c.tour} · ${vivants}/${c.ennemis.length} brigands debout`) : ''}</span></div>
       <p class="faire">${faire}</p>
+      ${c && !c.duel && c.intentions ? `<div class="doux legende">Au-dessus des brigands : <span class="vp">🗡 vise ${moi === 'paladin' ? 'toi' : nomLui}</span> · <span class="vd">🗡 vise ${moi === 'druide' ? 'toi' : nomLui}</span></div>` : ''}
       <div class="confiance" title="Confiance entre vos personnages"><span>🤝 Confiance</span>${barre(R.confiance, 100, 'xp conf')}<span class="doux">${R.confiance}/100${R.confiance >= R.seuilCombinee ? ' · attaque combinée débloquée' : ` · attaque combinée à ${R.seuilCombinee}`}</span></div>
       ${!c && R.fouille ? `<ul class="fouilles">${Object.entries(R.fouille.faits).map(([k, f]) => `<li>${f.ok ? '✅' : '❌'} ${e(R.fouille.lieux[k].nom)} · ${f.par === moi ? 'toi' : nomLui}</li>`).join('')}</ul>` : ''}
       ${!c && R.camp?.journal?.length ? `<details><summary>Dernière nuit (${R.camp.journal[0].nuit})</summary><ul>${resumeNuit(R.camp.journal[0].lignes).map(x => `<li>${x}</li>`).join('')}</ul></details>` : ''}
@@ -297,6 +298,7 @@ async function vueRpg() {
     const a = R.a, c = a.combat, lieu = R.lieu; J.lieu = lieu; J.titre = null; J.montrerPv = !!c; J.cibleVisee = S.rpgCible ?? null;
     const P = J.heros.paladin, D = J.heros.druide; P.attache = D.cache = P.dort = false; J.defile = false; D.liee = lieu === 'embuscade' && !c && !dejaVu('avant' + a.chapitre) && a.chapitre === 0;
     const pv = k => c ? c.pv[k] : R.heros[k].pvMax; P.pv = pv('paladin'); P.pvMax = R.heros.paladin.pvMax; D.pv = pv('druide'); D.pvMax = R.heros.druide.pvMax;
+    J.noms = { [moi]: 'Toi', [lui]: acc?.lui?.nom || 'L’autre' }; J.intentions = c?.intentions || null;
     if (c) J.ennemis = c.ennemis.map(x => ({ ...x, visible: true }));
     else if (lieu === 'embuscade' && R.chapitre) J.ennemis = R.chapitre.ennemis.map((n, i) => ({ nom: n, pv: 1, pvMax: 1, visible: dejaVu('avant' + a.chapitre) }));
     else J.ennemis = lieu === 'duel' ? [] : J.ennemis.map(x => ({ ...x, pv: 0 }));
@@ -353,8 +355,32 @@ async function vueRpg() {
     $('#lancer').onclick = () => envoyer(S.rpgAction, S.rpgCible);
   }
   const envoyer = (action, cible) => essai(async () => { occupe = true; $('#barre').innerHTML = ''; const x = await api('rpg_agir', { action, cible }); S.rpgAction = S.rpgCible = null; J.cibleVisee = null;
-    if (x.lignes) await jouerTour(x.lignes, x.a.tour); R = x; occupe = false; apres(); });
-  async function jouerTour(lignes, n) { aide('🎲 Les dés roulent…'); await jeu.rejouer(lignes); if (n) marquerTour(n); }
+    if (x.lignes) await jouerTour(x.lignes, x.a.tour, x); R = x; occupe = false; apres(); });
+  const icone = q => q === 'paladin' ? '🛡️' : q === 'druide' ? '🌿' : '🗡️';
+  function texteLigne(l, phase) {
+    const qui = l.combo ? 'Vous deux' : nomDe(l.qui === 'ennemi' ? 'e0' : l.qui), vers = l.cible ? cibleTxt(l.cible) : '';
+    if (l.t === 'info') return `${icone(l.qui)} <b>${qui}</b> ${e(l.txt)}`;
+    if (l.t === 'soin') return `${icone(l.qui)} <b>${qui}</b> : ${l.objet === 'potion' ? '🧪 Potion' : l.objet === 'herbes' ? '🌿 Herbes' : '🌿 Soin'} → ${vers}${phase === 'apres' ? ` <span class="sn">+${l.gain ?? 0} PV</span>` : ' …'}`;
+    const debut = `${l.combo ? '🤝' : icone(/^e/.test(l.qui) ? 'e' : l.qui)} <b>${qui}</b> : ${e(l.action)}${vers && !l.sort ? ` → ${vers}` : ''}`;
+    if (phase !== 'apres') return debut + ' … 🎲';
+    const calcul = l.sort ? '' : l.seuil ? ` <span class="calc">(${l.de}${l.total !== l.de ? ` + ${l.total - l.de} = ${l.total}` : ''} ${l.ok ? '≥' : '<'} ${l.seuil})</span>` : '';
+    return `${debut} 🎲 ${l.de}${calcul} : ${l.sort ? '<b>endormi !</b>' : l.ok && l.dg ? `<b class="dg">${l.crit ? 'CRITIQUE ' : ''}−${l.dg} PV</b>` : l.ok ? '<b>réussi</b>' : '<b class="rate">raté</b>'}`;
+  }
+  function htmlBilan(lignes, S2) {
+    const c = S2.a.combat, pv = k => c ? `${Math.max(0, c.pv[k])}/${S2.heros[k].pvMax}` : '—';
+    const vivants = c ? c.ennemis.filter(x => x.pv > 0) : [];
+    const prochain = c?.intentions ? vivants.map(x => `${e(x.nom)} → ${x.entrave ? 'entravé 🌱' : cibleTxt(c.intentions[x.id])}`).join(' · ') : '';
+    return `<div class="etiquette">Bilan du tour</div><ul>${resumeTour(lignes).map(x => `<li>${x}</li>`).join('')}</ul>
+      <div class="bilan-pv">🛡️ ${moi === 'paladin' ? 'Toi' : nomLui} <b>${pv('paladin')}</b> · 🌿 ${moi === 'druide' ? 'Toi' : nomLui} <b>${pv('druide')}</b>${c && !c.duel ? ` · 🗡️ ${vivants.length}/${c.ennemis.length} debout` : ''}</div>
+      ${prochain ? `<div class="doux" style="font-size:12px">Au prochain tour : ${prochain}</div>` : ''}`;
+  }
+  async function jouerTour(lignes, n, apresEtat) {
+    aide('🎲 Le tour se joue… (touche la scène pour accélérer)'); $('#barre').innerHTML = ''; const f = $('#etat .faire'); if (f) f.innerHTML = '🎲 <b>Le tour se joue</b> : regarde chaque action sur la scène.';
+    await jeu.rejouer(lignes, { texte: texteLigne });
+    if (n) marquerTour(n);
+    if (apresEtat) await new Promise(fin => { const b = $('#barre'); b.innerHTML = `<div class="bilan-tour">${htmlBilan(lignes, apresEtat)}<button class="plein" id="okBilan">Continuer</button></div>`; aide('');
+      $('#okBilan').onclick = fin; b.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); });
+  }
   async function apres() {
     placer(); hud(); barreActions();
     const a = R.a, k = 'apres' + (a.fini || []).slice(-1)[0];
@@ -423,7 +449,7 @@ async function vueRpg() {
       for (const l of avantTour) { if (l.dg && l.cible) { const c = String(l.cible).startsWith('e') ? J.ennemis[+String(l.cible).slice(1)] : J.heros[l.cible]; if (c) c.pv = Math.min(c.pvMax, c.pv + l.dg); } if (l.gain && l.cible) { const h = J.heros[l.cible]; if (h) h.pv = Math.max(0, h.pv - l.gain); } }
       for (const l of avantTour) if (l.dg && String(l.cible).startsWith('e')) { const c = J.ennemis[+String(l.cible).slice(1)]; if (c) c.vaincu = false; } }
     await jeu.dialogue([['recit', `Pendant ton absence, ${nomLui} a joué : voici le tour ${dernierT.n}.`]]);
-    if (R.a.combat) await jouerTour(dernierT.lignes, dernierT.n); else marquerTour(dernierT.n);
+    if (R.a.combat) await jouerTour(dernierT.lignes, dernierT.n, R); else marquerTour(dernierT.n);
     occupe = false; placer(); hud(); barreActions();
   } else if (dernierT) marquerTour(Math.max(tourVu(), dernierT.n));
   // dialogue d'ouverture du duel (pas de marche)
@@ -436,7 +462,7 @@ async function vueRpg() {
     if (occupe || document.hidden) return;
     const n = await api('rpg').catch(() => null); if (!n) return;
     const avant = R.a.tour || 0, combatAvant = !!R.a.combat;
-    if ((n.a.tour || 0) > avant) { occupe = true; const t = [...n.a.log].reverse().find(x => x.t === 'tour'); if (t) await jouerTour(t.lignes, t.n); R = n; occupe = false; apres(); }
+    if ((n.a.tour || 0) > avant) { occupe = true; const t = [...n.a.log].reverse().find(x => x.t === 'tour'); if (t) await jouerTour(t.lignes, t.n, n); R = n; occupe = false; apres(); }
     else if (!!n.a.combat !== combatAvant || n.choisi !== R.choisi) { R = n; placer(); hud(); barreActions(); }
   }, 5000);
 }

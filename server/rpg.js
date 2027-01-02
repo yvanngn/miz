@@ -100,11 +100,18 @@ export function lancerCombat(a) {
     a.fin = null; a.log = [{ t: 'recit', txt: 'Le duel commence !' }]; return a;
   }
   a.combat = { ennemis: ch.ennemis.map((x, i) => ({ ...x, id: i, pvMax: x.pv, entrave: 0 })), pv: { paladin: pv('paladin'), druide: pv('druide') }, choix: {}, tour: 1 };
+  a.combat.intentions = intentions(a.combat, Math.random);
   a.fin = null; a.log = [{ t: 'recit', txt: 'Les brigands surgissent de leurs cachettes ! Lancez les dés.' }];
   return a;
 }
 
 // Résout un tour quand les deux héros ont choisi. Retourne la liste des lignes du tour.
+// ce que chaque brigand prépare pour le prochain tour (affiché au-dessus de lui)
+export function intentions(c, rnd) {
+  const out = {};
+  for (const e of c.ennemis) if (e.pv > 0) out[e.id] = c.pv.paladin <= 0 ? 'druide' : c.pv.druide <= 0 ? 'paladin' : rnd() < .5 ? 'druide' : 'paladin';
+  return out;
+}
 export function resoudre(a, rnd) { return a.combat?.duel ? resoudreDuel(a, rnd) : resoudreCombat(a, rnd); }
 function finChapitre(a, L, txt) {
   const ch = CHAPITRES[a.chapitre]; L.push({ t: 'fin', txt: `${txt} +${ch.xp} XP chacun.` });
@@ -177,7 +184,7 @@ function resoudreCombat(a, rnd) {
   // ennemis
   for (const e of vivants()) {
     if (e.entrave > 0) { e.entrave--; L.push({ t: 'info', qui: 'ennemi', txt: `${e.nom} se débat dans les racines` }); continue; }
-    let cible = chP.action === 'provoquer' && c.pv.paladin > 0 ? 'paladin' : (c.pv.druide > 0 && rnd() < .5) || c.pv.paladin <= 0 ? 'druide' : 'paladin';
+    let cible = chP.action === 'provoquer' && c.pv.paladin > 0 ? 'paladin' : c.intentions?.[e.id] && c.pv[c.intentions[e.id]] > 0 ? c.intentions[e.id] : c.pv.paladin <= 0 ? 'druide' : c.pv.druide <= 0 ? 'paladin' : rnd() < .5 ? 'druide' : 'paladin';
     const armure = P[cible].armure + (cible === 'paladin' && chP.action === 'provoquer' ? 3 : 0), d = de(rnd, 20), tot = d + e.attaque;
     if (d === 20 || (d !== 1 && tot >= armure)) {
       let dg = de(rnd, e.degats[0]) + e.degats[1]; if (d === 20) dg *= 2;
@@ -187,7 +194,7 @@ function resoudreCombat(a, rnd) {
       L.push({ t: 'jet', qui: 'e' + e.id, cible, dg, action: `${e.nom}`, de: d, total: tot, seuil: armure, ok: true, crit: d === 20, txt: txt || `frappe ${cible === 'druide' ? 'la druide' : 'le paladin'} : −${dg} PV` });
     } else L.push({ t: 'jet', qui: 'e' + e.id, cible, action: `${e.nom}`, de: d, total: tot, seuil: armure, ok: false, txt: `rate ${cible === 'druide' ? 'la druide' : 'le paladin'}` });
   }
-  c.choix = {}; c.tour++;
+  c.choix = {}; c.tour++; c.intentions = intentions(c, rnd);
   if (!vivants().length) {
     a.fin = 'victoire'; finChapitre(a, L, 'Victoire ! Les brigands sont vaincus.');
   } else if (c.pv.paladin <= 0 && c.pv.druide <= 0) { a.fin = 'defaite'; L.push({ t: 'fin', txt: 'Vous êtes tombés… Les brigands vous dépouillent. Relevez-vous et retentez le combat.' }); a.combat = null; }
