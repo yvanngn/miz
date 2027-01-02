@@ -41,8 +41,9 @@ function entree(choisi = null) {
 }
 
 // ---------------------------------------------------------------- Navigation
+const memoriserPage = () => { try { history.replaceState(null, '', '#' + S.tab + (S.sous ? '/' + S.sous : '')); } catch {} };
 function aller(tab, sous) {
-  S.tab = tab; S.sous = sous || null; marquerVu(tab); majPastilles();
+  S.tab = tab; S.sous = sous || null; marquerVu(tab); majPastilles(); memoriserPage();
   $$('#tabs button').forEach(b => b.classList.toggle('actif', b.dataset.tab === tab));
   window.scrollTo(0, 0);
   ({ jour: vueJour, jeux: vueJeux, journal: vueJournal, avoir: vueAvoir, nous: vueNous })[tab]();
@@ -727,7 +728,7 @@ function brancherNotifs(refaire) {
 function demarrer() {
   if (!connecte()) return entree();
   tabs.hidden = false;
-  const h = location.hash.slice(1); aller(['jour', 'jeux', 'journal', 'avoir', 'nous'].includes(h) ? h : 'jour');
+  const [h, sous] = location.hash.slice(1).split('/'); aller(['jour', 'jeux', 'journal', 'avoir', 'nous'].includes(h) ? h : 'jour', h === 'jeux' && ['wordle', 'quiz', 'blind', 'duo'].includes(sous) ? sous : null);
   if (h) history.replaceState(null, '', location.pathname);
 }
 // Rafraîchit l'écran du jour quand on revient sur l'application (l'autre a peut-être répondu)
