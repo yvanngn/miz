@@ -442,6 +442,13 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       if (!/druide/i.test(TITRES[moi.nom] || '')) return true;
       return !!(await one('select ouvert from bulle_rpg where couple_id = $1', [moi.couple_id]))?.ouvert;
     },
+    async rpgSceau(moi) { return (await this.rpgAcces(moi)) ? { ouvert: true } : { ouvert: false, ...RPG.SCEAU }; },
+    async rpgDebloquer(moi, { code }) {
+      if (String(code || '').replace(/\D/g, '') !== RPG.CODE_SCEAU) throw new Refus('Le sceau ne cède pas… Ce n’est pas le bon code.');
+      await q("insert into bulle_rpg (couple_id, etat, ouvert) values ($1, $2, true) on conflict (couple_id) do update set ouvert = true", [moi.couple_id, JSON.stringify(RPG.nouvelleAventure())]);
+      await prevenir(moi, 'jeux', '🔓 Le sceau est brisé !', `${moi.nom} a résolu l’énigme : la Chronique est ouverte.`, 'jeux');
+      return { ouvert: true };
+    },
     async rpgEtat(moi) {
       if (!(await this.rpgAcces(moi))) throw new Refus('Ce jeu est encore scellé…');
       let r = await one('select * from bulle_rpg where couple_id = $1', [moi.couple_id]);

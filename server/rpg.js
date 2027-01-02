@@ -91,3 +91,31 @@ export function resoudre(a, rnd) {
   } else if (c.pv.paladin <= 0 && c.pv.druide <= 0) { a.fin = 'defaite'; L.push({ t: 'fin', txt: 'Vous êtes tombés… Les brigands vous dépouillent. Relevez-vous et retentez le combat.' }); a.combat = null; }
   return L;
 }
+
+// Le sceau de la Chronique : logigramme que la druide doit résoudre (solution unique vérifiée).
+// Solution : Corbeau hache 4 chêne · Balafré dague 1 fossé · Borgne gourdin 7 rocher · Renard arc 9 pont → code 1947
+export const CODE_SCEAU = '1947';
+export const SCEAU = {
+  intro: [
+    'Avant l’embuscade, quatre brigands se sont cachés au bord de la route : derrière le chêne, derrière le rocher, sous le pont et dans le fossé.',
+    'Chacun porte une arme différente et une bourse contenant un nombre différent de pièces d’or : 1, 4, 7 ou 9.',
+    'Le code du sceau : les pièces d’or du porteur de la dague, puis de l’archer, puis du porteur de la hache, puis du porteur du gourdin.',
+  ],
+  brigands: ['Corbeau', 'Balafré', 'Borgne', 'Renard'],
+  armes: ['Dague', 'Arc', 'Hache', 'Gourdin'],
+  or: ['1', '4', '7', '9'],
+  cachettes: ['Chêne', 'Rocher', 'Pont', 'Fossé'],
+  indices: [
+    'L’archer a plus de pièces d’or que le porteur de la hache.',
+    'Celui qui se cachait derrière le rocher a exactement 3 pièces de plus que le porteur de la hache.',
+    'Balafré ne se cachait ni derrière le chêne, ni sous le pont, ni derrière le rocher.',
+    'Renard porte l’arc ou le gourdin.',
+    'Le brigand le plus riche ne se cachait pas dans le fossé.',
+    'Borgne ne se cachait pas sous le pont, et il ne porte pas l’arc.',
+    'Borgne a moins de pièces d’or que Renard.',
+    'Celui qui se cachait derrière le chêne ne porte ni la dague ni le gourdin.',
+    'Ni Corbeau, ni le porteur de la hache n’ont une seule pièce.',
+    'Corbeau ne se cachait ni sous le pont, ni derrière le rocher.',
+    'Balafré ne porte pas le gourdin.',
+  ],
+};

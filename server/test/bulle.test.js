@@ -223,7 +223,9 @@ test('duo d’espions : clés cachées, indice, agents, assassin', async () => {
 
 test('la Chronique : un tour se joue quand les deux ont choisi, dés et progression', async () => {
   const { resoudre, lancerCombat, nouvelleAventure } = await import('../rpg.js');
-  assert.equal(await db.rpgAcces({ nom: 'Céline', couple_id: A.couple_id }), false); assert.equal(await db.rpgAcces({ nom: 'Yvan', couple_id: A.couple_id }), true);
+  assert.equal(await db.rpgAcces({ nom: 'Céline', couple_id: A.couple_id }), false);
+  const cel = { nom: 'Céline', couple_id: A.couple_id, id: B.id }; assert.equal((await db.rpgSceau(cel)).indices.length, 11);
+  await assert.rejects(db.rpgDebloquer(cel, { code: '1234' }), /sceau/); assert.equal(await db.rpgAcces({ nom: 'Yvan', couple_id: A.couple_id }), true);
   let e = await db.rpgEtat(A); assert.equal(e.role, 'paladin'); assert.equal((await db.rpgEtat(B)).role, 'druide'); assert.ok(e.chapitre.recit.length);
   await db.rpgCommencer(A); await assert.rejects(db.rpgCommencer(B), /déjà/);
   let r = await db.rpgAgir(A, { action: 'frapper', cible: 0 }); assert.equal(r.lignes, null); assert.ok(r.attendLautre);

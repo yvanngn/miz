@@ -28,6 +28,8 @@ export function createServer({ db, fetchFn = fetch, log = console.log, vapidPubl
     blind_creer: (m, a) => db.blindCreer(m, a),
     blind_liste: m => db.blindListe(m),
     rpg: m => db.rpgEtat(m),
+    rpg_sceau: m => db.rpgSceau(m),
+    rpg_debloquer: (m, b) => db.rpgDebloquer(m, b),
     rpg_commencer: m => db.rpgCommencer(m),
     rpg_agir: (m, b) => db.rpgAgir(m, b),
     duo: m => db.duoEtat(m),

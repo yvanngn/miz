@@ -183,6 +183,7 @@ async function vueJeux() {
   if (S.sous === 'blind') return vueBlind();
   if (S.sous === 'duo') return vueDuo();
   if (S.sous === 'rpg') return vueRpg();
+  if (S.sous === 'sceau') return vueSceau();
   const [a, sc] = await Promise.all([essai(chargerAccueil), essai(() => api('scores'))]); if (!a || S.tab !== 'jeux') return;
   const j = a.jeux, lui = a.lui;
   const ligne = (t, f) => `<span>${t}</span><b>${f(sc.moi)}</b><b>${sc.lui ? f(sc.lui) : '–'}</b>`;
@@ -198,7 +199,7 @@ async function vueJeux() {
     </div>
     <div class="etiquette">Ensemble, en équipe</div>
     <div class="tuiles">
-      ${a.rpg?.cache ? '' : `<button class="tuile large" data-jeu="rpg"><span class="ic">⚔️</span><div><b>La Chronique</b><div class="doux">${a.rpg ? (a.rpg.a_moi ? 'Combat en cours : à toi d’agir' : 'Combat en cours : on attend l’autre') : 'Jeu de rôle à deux : paladin et druide'}</div></div>${a.rpg?.a_moi ? '<i class="badge">!</i>' : ''}</button>`}
+      ${a.rpg?.cache ? '<button class="tuile large sceau" data-jeu="sceau"><span class="ic">📜</span><div><b>Un parchemin scellé…</b><div class="doux">Une énigme garde l’entrée d’une aventure</div></div><i class="badge">🔒</i></button>' : `<button class="tuile large" data-jeu="rpg"><span class="ic">⚔️</span><div><b>La Chronique</b><div class="doux">${a.rpg ? (a.rpg.a_moi ? 'Combat en cours : à toi d’agir' : 'Combat en cours : on attend l’autre') : 'Jeu de rôle à deux : paladin et druide'}</div></div>${a.rpg?.a_moi ? '<i class="badge">!</i>' : ''}</button>`}
       <button class="tuile large" data-jeu="duo"><span class="ic">🕵️</span><div><b>Duo d’espions</b><div class="doux">${duoTexte(a.duo)}</div></div>${a.duo?.a_moi ? '<i class="badge">!</i>' : ''}</button>
     </div>
     ${sc ? `<section class="carte pile"><div class="etiquette">Tableau des scores</div>
@@ -220,6 +221,26 @@ function ligneRpg(l, noms) {
   if (l.t === 'fin') return `<li class="fin">🏆 ${e(l.txt)}</li>`;
   if (l.t === 'recit') return `<li class="doux">${e(l.txt)}</li>`;
   return `<li class="doux">${qui} ${e(l.txt)}</li>`;
+}
+// Le sceau : logigramme à résoudre pour ouvrir la Chronique (grilles à cocher gardées sur l'appareil)
+async function vueSceau() {
+  const z = await essai(() => api('rpg_sceau')); if (!z || S.tab !== 'jeux' || S.sous !== 'sceau') return;
+  if (z.ouvert) return aller('jeux', 'rpg');
+  let marques = {}; try { marques = JSON.parse(localStorage.getItem('bulle_sceau') || '{}'); } catch {}
+  const grille = (id, cols, titre) => `<div class="lg"><div class="lg-t">${titre}</div><table><tr><th></th>${cols.map(c => `<th>${e(c)}</th>`).join('')}</tr>
+    ${z.brigands.map((b, i) => `<tr><th>${e(b)}</th>${cols.map((c, j) => { const k = `${id}${i}${j}`, m = marques[k]; return `<td data-k="${k}" class="${m === 1 ? 'non' : m === 2 ? 'oui' : ''}">${m === 1 ? '✗' : m === 2 ? '●' : ''}</td>`; }).join('')}</tr>`).join('')}</table></div>`;
+  app.innerHTML = `<div class="pile apparait">${retour('jeux', 'Jeux')}<h1>Le parchemin scellé</h1>
+    <section class="carte pile parchemin">${z.intro.map(p => `<p>${e(p)}</p>`).join('')}</section>
+    <section class="carte pile"><div class="etiquette">Les indices</div><ol class="indices">${z.indices.map(x => `<li>${e(x)}</li>`).join('')}</ol></section>
+    <section class="carte pile"><div class="etiquette">Tes grilles</div><p class="doux" style="font-size:12px">Touche une case : ✗ (non), puis ● (oui), puis vide.</p>
+      <div class="lgs">${grille('a', z.armes, '⚔️ Armes')}${grille('o', z.or, '🪙 Pièces')}${grille('c', z.cachettes, '🌳 Cachettes')}</div>
+      <button class="leger" id="effacer">Tout effacer</button></section>
+    <form class="carte pile" id="fsceau"><div class="etiquette">Briser le sceau</div><input name="code" inputmode="numeric" maxlength="4" placeholder="Code à 4 chiffres" autocomplete="off" required><button class="plein">🔓 Essayer</button></form></div>`;
+  brancherRetour();
+  const sauver = () => { try { localStorage.setItem('bulle_sceau', JSON.stringify(marques)); } catch {} };
+  $$('[data-k]').forEach(td => td.onclick = () => { const m = ((marques[td.dataset.k] || 0) + 1) % 3; marques[td.dataset.k] = m; td.className = m === 1 ? 'non' : m === 2 ? 'oui' : ''; td.textContent = m === 1 ? '✗' : m === 2 ? '●' : ''; sauver(); });
+  $('#effacer').onclick = () => { marques = {}; sauver(); vueSceau(); };
+  $('#fsceau').onsubmit = ev => { ev.preventDefault(); essai(async () => { await api('rpg_debloquer', { code: ev.target.code.value }); toast('🔓 Le sceau se brise !'); S.acc = null; aller('jeux', 'rpg'); }); };
 }
 async function vueRpg(anim = false) {
   const r = await essai(() => api('rpg')); if (!r || S.tab !== 'jeux' || S.sous !== 'rpg') return;
@@ -777,7 +798,7 @@ function brancherNotifs(refaire) {
 function demarrer() {
   if (!connecte()) return entree();
   tabs.hidden = false;
-  const [h, sous] = location.hash.slice(1).split('/'); aller(['jour', 'jeux', 'journal', 'avoir', 'nous'].includes(h) ? h : 'jour', h === 'jeux' && ['wordle', 'quiz', 'blind', 'duo', 'rpg'].includes(sous) ? sous : null);
+  const [h, sous] = location.hash.slice(1).split('/'); aller(['jour', 'jeux', 'journal', 'avoir', 'nous'].includes(h) ? h : 'jour', h === 'jeux' && ['wordle', 'quiz', 'blind', 'duo', 'rpg', 'sceau'].includes(sous) ? sous : null);
   if (h) history.replaceState(null, '', location.pathname);
 }
 // Rafraîchit l'écran du jour quand on revient sur l'application (l'autre a peut-être répondu)
