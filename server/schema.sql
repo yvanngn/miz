@@ -218,3 +218,14 @@ create table if not exists bulle_rpg (
   updated_at timestamptz not null default now()
 );
 alter table bulle_rpg add column if not exists ouvert boolean not null default false;   -- la Chronique visible par la druide (plus tard : mot de passe)
+
+-- Le mot secret (façon Cémantix) : les essais de chacun, par jour
+create table if not exists bulle_semantix (
+  membre_id uuid not null references bulle_membres(id) on delete cascade,
+  jour date not null,
+  essais jsonb not null default '[]',   -- [{ mot, temp, rang, n, a, indice? }]
+  trouve boolean not null default false,
+  fini_a timestamptz,
+  indices int not null default 0,
+  primary key (membre_id, jour)
+);

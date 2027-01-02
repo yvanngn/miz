@@ -256,6 +256,24 @@ test('la Chronique : un tour se joue quand les deux ont choisi, dés et progress
   assert.ok(b.fin === 'defaite' || b.combat);
 });
 
+test('mot secret : températures, rang, indice, victoire', async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs'), { tmpdir } = await import('node:os'), { chargerModele } = await import('../semantix.js');
+  const dir = mkdtempSync(tmpdir() + '/sem-'), mots = ['chat', 'chien', 'félin', 'voiture', 'moteur', 'lion'];
+  const v = [[120, 20, 0, 0], [100, 60, 0, 0], [115, 30, 5, 0], [0, 0, 120, 10], [0, 5, 110, 40], [110, 10, 0, 30]];
+  writeFileSync(dir + '/mots.txt', mots.join('\n')); writeFileSync(dir + '/vecteurs.bin', Buffer.from(Int8Array.from(v.flat()).buffer));
+  writeFileSync(dir + '/info.json', JSON.stringify({ n: 6, d: 4 })); writeFileSync(dir + '/secrets.txt', 'chat');
+  const m = chargerModele(dir); assert.equal(m.motDuJour('2027-01-02'), 'chat');
+  const a = m.essai('2027-01-02', 'Felin'), b = m.essai('2027-01-02', 'voiture');
+  assert.equal(a.mot, 'félin'); assert.ok(a.temp > b.temp); assert.ok(a.rang > b.rang); assert.equal(m.essai('2027-01-02', 'zzz'), null);
+  assert.ok(m.essai('2027-01-02', 'chat').trouve); assert.ok(m.indice('2027-01-02', 0).mot);
+  const dbs = createDb(db.pool, { now: () => horloge, semantix: m });
+  const e1 = await dbs.semEssai(A, { mot: 'voiture' }); assert.equal(e1.essais.length, 1); assert.ok(!e1.trouve);
+  await dbs.semEssai(A, { mot: 'voiture' }); assert.equal((await dbs.semEtat(A)).essais.length, 1);   // même mot : pas compté deux fois
+  await assert.rejects(dbs.semEssai(A, { mot: 'xyz' }), /connais pas/);
+  const e2 = await dbs.semEssai(A, { mot: 'chat' }); assert.ok(e2.trouve); assert.equal(e2.mot, 'chat');
+  const vu = await dbs.semEtat(B); assert.equal(vu.lui.n, 2); assert.ok(vu.lui.trouve); assert.equal(vu.lui.essais, null);   // pas de mots révélés tant qu'on n'a pas trouvé
+});
+
 test('comptes par défaut : Yvan et Céline, code choisi à la première entrée', async () => {
   await db.pool.query('truncate bulle_couples cascade'); await db.migrate();
   assert.deepEqual((await db.profils()).map(p => [p.nom, p.pin]), [['Yvan', false], ['Céline', false]]);

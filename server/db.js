@@ -1,6 +1,7 @@
 // Pour nous — accès à la base (PostgreSQL). Toutes les règles (qui voit quoi, quand) sont ici, côté serveur.
 import pg from 'pg';
 import * as RPG from './rpg.js';
+import { chargerModele } from './semantix.js';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { MOTS, pick, questionDuJour, couleurs, proche, quizDuJour, NB_QUIZ, simple, MOTS_DUO } from './contenu.js';
@@ -34,7 +35,9 @@ export const NOTIFS = {
 const GENRES = ['film', 'serie', 'anime', 'jeu', 'livre', 'resto', 'activite', 'voyage', 'autre'];
 
 // push(abonnement, contenu) envoie une notification (web-push en vrai, une fausse fonction dans les tests)
-export function createDb(url, { now = () => Date.now(), push = null } = {}) {
+export function createDb(url, { now = () => Date.now(), push = null, semantix } = {}) {
+  let sem = semantix === undefined ? undefined : semantix;   // chargé à la première partie (30 Mo)
+  const modele = () => { if (sem === undefined) { try { sem = chargerModele(new URL('./data/semantix', import.meta.url).pathname); } catch (e) { console.log('mot secret indisponible :', e.message); sem = null; } } return sem; };
   const pool = typeof url === 'object' ? url : new pg.Pool({ connectionString: url, max: 10 });
   const q = (t, a) => pool.query(t, a);
   const one = async (t, a) => (await q(t, a)).rows[0] || null;
@@ -144,7 +147,7 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       const activite = lui ? await one(`select
         greatest((select max(created_at) from bulle_reponses where membre_id = $1), (select max(a) from bulle_humeurs where membre_id = $1), (select max(created_at) from bulle_mots where auteur_id = $1)) as jour,
         greatest((select max(fini_a) from bulle_wordle where membre_id = $1), (select max(fini_a) from bulle_culture where membre_id = $1), (select max(created_at) from bulle_blind where auteur_id = $1),
-          (select max(fini_a) from bulle_blind_rep where membre_id = $1), (select max(updated_at) from bulle_duo where couple_id = $2 and histo -> -1 ->> 'par' = $1::text), (select updated_at from bulle_rpg where couple_id = $2 and dernier = $1)) as jeux,
+          (select max(fini_a) from bulle_blind_rep where membre_id = $1), (select max(updated_at) from bulle_duo where couple_id = $2 and histo -> -1 ->> 'par' = $1::text), (select updated_at from bulle_rpg where couple_id = $2 and dernier = $1), (select max(fini_a) from bulle_semantix where membre_id = $1)) as jeux,
         greatest((select max(created_at) from bulle_avoir where auteur_id = $1), (select max(a) from bulle_avoir_note where membre_id = $1)) as avoir,
         (select max(updated_at) from bulle_evenements where couple_id = $2 and coalesce(modifie_par, auteur_id) = $1) as nous`, [lui.id, c.id]) : {};
       const hasard = await one("select id, titre, genre from bulle_avoir where couple_id = $1 and statut = 'a_voir' order by random() limit 1", [c.id]);
@@ -204,6 +207,43 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
     },
 
     // ---------- Wordle du jour ----------
+    // ---------- Le mot secret (façon Cémantix) ----------
+    async semEtat(moi) {
+      const m = modele(); if (!m) return { dispo: false };
+      const j = today(), lui = await autre(moi);
+      const moiR = await one('select * from bulle_semantix where membre_id = $1 and jour = $2', [moi.id, j]);
+      const luiR = lui && await one('select * from bulle_semantix where membre_id = $1 and jour = $2', [lui.id, j]);
+      const essais = moiR?.essais || [], trouve = !!moiR?.trouve, lEss = luiR?.essais || [];
+      const meilleur = l => l.reduce((b, x) => !b || x.temp > b.temp ? x : b, null);
+      return { dispo: true, jour: j, essais, trouve, indices: moiR?.indices || 0, mot: trouve ? m.motDuJour(j) : null,
+        lui: lui ? { nom: lui.nom, n: lEss.length, meilleure: meilleur(lEss)?.temp ?? null, meilleurRang: meilleur(lEss)?.rang ?? null, trouve: !!luiR?.trouve, essais: trouve && luiR?.trouve ? lEss : null } : null,
+        hier: await (async () => { const h = new Date(Date.parse(j + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10); return m.motDuJour(h); })() };
+    },
+    async semEssai(moi, { mot }) {
+      const m = modele(); if (!m) throw new Refus('Le mot secret n’est pas encore installé');
+      const j = today(), r = m.essai(j, mot); if (!r) throw new Refus(`Je ne connais pas « ${txt(mot, 30)} ». Essaie au singulier, ou les verbes à l’infinitif.`);
+      const row = await one('select * from bulle_semantix where membre_id = $1 and jour = $2', [moi.id, j]);
+      const essais = row?.essais || []; if (row?.trouve) return { ...(await this.semEtat(moi)), dernier: r };
+      const deja = essais.find(x => x.mot === r.mot);
+      const n = { ...r, n: deja ? deja.n : essais.length + 1, a: new Date(now()).toISOString() };
+      const liste = deja ? essais : [...essais, n];
+      await q(`insert into bulle_semantix (membre_id, jour, essais, trouve, fini_a) values ($1, $2, $3, $4, $5)
+        on conflict (membre_id, jour) do update set essais = excluded.essais, trouve = excluded.trouve, fini_a = coalesce(bulle_semantix.fini_a, excluded.fini_a)`,
+        [moi.id, j, JSON.stringify(liste), r.trouve, r.trouve ? new Date(now()) : null]);
+      if (r.trouve) await prevenir(moi, 'jeux', `🌡️ ${moi.nom} a trouvé le mot secret !`, `En ${liste.length} essai${liste.length > 1 ? 's' : ''}. À toi !`, 'jeux');
+      return { ...(await this.semEtat(moi)), dernier: { ...n, deja: !!deja } };
+    },
+    async semIndice(moi) {
+      const m = modele(); if (!m) throw new Refus('Indisponible');
+      const j = today(), row = await one('select * from bulle_semantix where membre_id = $1 and jour = $2', [moi.id, j]);
+      if (row?.trouve) throw new Refus('Tu as déjà trouvé !');
+      const best = (row?.essais || []).reduce((b, x) => Math.max(b, x.rang || 0), 0), ind = m.indice(j, best);
+      const essais = row?.essais || [];
+      if (!essais.find(x => x.mot === ind.mot)) essais.push({ ...ind, n: essais.length + 1, indice: true, a: new Date(now()).toISOString() });
+      await q(`insert into bulle_semantix (membre_id, jour, essais, indices) values ($1, $2, $3, 1)
+        on conflict (membre_id, jour) do update set essais = excluded.essais, indices = bulle_semantix.indices + 1`, [moi.id, j, JSON.stringify(essais)]);
+      return { ...(await this.semEtat(moi)), dernier: { ...ind, indice: true } };
+    },
     async wordle(moi) {
       const j = today(), mot = motDuJour(moi.couple_id, j), lui = await autre(moi);
       const r = await one('select essais, fini, gagne from bulle_wordle where membre_id = $1 and jour = $2', [moi.id, j]) || { essais: [], fini: false, gagne: false };

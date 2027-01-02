@@ -37,9 +37,22 @@ jobs:
     name: Déploiement
     needs: [tests]
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Dictionnaire du mot secret (gardé en cache)
+        id: cache-sem
+        uses: actions/cache@v4
+        with:
+          path: ~/semantix
+          key: semantix-${{ hashFiles('tools/semantix-prepare.mjs', 'server/contenu.js') }}
+      - name: Préparation du dictionnaire (frWac, J.-P. Fauconnier, CC-BY 3.0)
+        if: steps.cache-sem.outputs.cache-hit != 'true'
+        run: |
+          curl -fL --retry 3 -o /tmp/frwac.bin https://embeddings.net/embeddings/frWac_no_postag_no_phrase_500_skip_cut100.bin
+          node tools/semantix-prepare.mjs /tmp/frwac.bin ~/semantix
       - name: Clé SSH
         env:
           KEY: ${{ secrets.VPS_SSH_KEY }}
@@ -59,7 +72,9 @@ jobs:
       - name: Copie du site et du serveur
         run: |
           rsync -az --delete -e "ssh -i ~/deploy_key -o BatchMode=yes" index.html sw.js manifest.json icons css src "$DEST":/var/www/zedtk/miz/
-          rsync -az --delete --exclude node_modules --exclude test -e "ssh -i ~/deploy_key -o BatchMode=yes" server/ "$DEST":/srv/miz-server/
+          rsync -az --delete --exclude node_modules --exclude test --exclude data -e "ssh -i ~/deploy_key -o BatchMode=yes" server/ "$DEST":/srv/miz-server/
+          $SSH mkdir -p /srv/miz-server/data/semantix
+          rsync -az --delete -e "ssh -i ~/deploy_key -o BatchMode=yes" ~/semantix/ "$DEST":/srv/miz-server/data/semantix/
       - name: Redémarrage et vérification
         run: |
           $SSH "cd /srv/miz-server && npm install --omit=dev --no-audit --no-fund --loglevel=error && sudo /usr/bin/systemctl restart miz"
@@ -70,4 +85,5 @@ jobs:
           curl -s https://zedtk.com/miz/api/etat | grep -q '"push":true' && echo "🔔 Notifications prêtes" || echo "::warning::Notifications pas prêtes (module web-push ?) : voir sudo journalctl -u miz"
           for f in manifest.json sw.js icons/icon-192.png icons/icon-512.png; do c=$(curl -s -o /dev/null -w '%{http_code}' https://zedtk.com/miz/$f); [ "$c" = 200 ] || { echo "::error::https://zedtk.com/miz/$f répond $c (installation impossible)"; exit 1; }; done
           echo "📲 Fichiers d'installation en ligne"
+          $SSH test -f /srv/miz-server/data/semantix/vecteurs.bin && echo "🌡️ Mot secret prêt" || echo "::warning::Dictionnaire du mot secret absent"
           echo "✅ En ligne : https://zedtk.com/miz/"

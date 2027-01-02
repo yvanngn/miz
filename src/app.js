@@ -183,6 +183,7 @@ async function vueJeux() {
   if (S.sous === 'wordle') return vueWordle();
   if (S.sous === 'quiz') return vueQuiz();
   if (S.sous === 'blind') return vueBlind();
+  if (S.sous === 'sem') return vueSem();
   if (S.sous === 'duo') return vueDuo();
   if (S.sous === 'rpg') return vueRpg();
   if (S.sous === 'sceau' && SCEAU_VISIBLE) return vueSceau();
@@ -194,6 +195,7 @@ async function vueJeux() {
     <div class="tuiles">
       <button class="tuile large" data-jeu="wordle"><span class="ic">🟩</span><div><b>Le mot du jour</b><div class="doux">${j.wordle_fini ? 'Fait ! Reviens demain' : 'Le même mot pour vous deux, 6 essais'}</div></div>${j.wordle_fini ? '' : '<i class="badge">1</i>'}</button>
       <button class="tuile" data-jeu="quiz"><span class="ic">🧠</span><div><b>Quiz du jour</b><div class="doux">Culture générale</div></div>${j.quiz ? `<i class="badge">${j.quiz}</i>` : ''}</button>
+      <button class="tuile" data-jeu="sem"><span class="ic">🌡️</span><div><b>Le mot secret</b><div class="doux">Plus chaud, plus froid…</div></div></button>
     </div>
     <div class="etiquette">L’un pour l’autre</div>
     <div class="tuiles">
@@ -212,6 +214,30 @@ async function vueJeux() {
       ${ligne('Morceaux devinés', s => `${s.blind_ok}/${s.blind_nb}`)}</div></section>` : ''}
   </div>`;
   $$('[data-jeu]').forEach(b => b.onclick = () => aller('jeux', b.dataset.jeu));
+}
+
+// Le mot secret (façon Cémantix) : température de chaque mot par rapport au mot du jour
+const emoSem = x => x.rang === 1000 ? '🥳' : x.rang >= 990 ? '😱' : x.rang >= 900 ? '🔥' : x.rang ? '🥵' : x.temp < 0 ? '🧊' : x.temp < 20 ? '🥶' : '😎';
+const ligneSem = (x, dernier) => `<div class="sem-l ${dernier ? 'dernier' : ''} ${x.rang === 1000 ? 'gagne' : ''}"><span class="n">${x.indice ? '💡' : x.n}</span><b>${e(x.mot)}</b><span class="t">${String(x.temp).replace('.', ',')} °C</span><span class="e">${emoSem(x)}</span>
+  <span class="r">${x.rang ? `<i style="width:${x.rang / 10}%"></i><em>${x.rang}</em>` : ''}</span></div>`;
+async function vueSem(dernier) {
+  const d = await essai(() => api('sem')); if (!d || S.tab !== 'jeux' || S.sous !== 'sem') return;
+  if (!d.dispo) { app.innerHTML = `<div class="pile apparait">${retour('jeux', 'Jeux')}<h1>Le mot secret</h1><section class="carte"><p class="doux">Le dictionnaire du jeu s’installe sur le serveur… Reviens dans quelques minutes.</p></section></div>`; brancherRetour(); return; }
+  const tri = [...d.essais].sort((a, b) => b.temp - a.temp), l = d.lui;
+  app.innerHTML = `<div class="pile apparait">${retour('jeux', 'Jeux')}<h1>Le mot secret</h1>
+    ${d.trouve ? `<section class="carte rose"><h3>🥳 Trouvé : ${e(d.mot)}</h3><p class="doux">En ${d.essais.length} essai${d.essais.length > 1 ? 's' : ''}${d.indices ? ` et ${d.indices} indice${d.indices > 1 ? 's' : ''}` : ''}.</p></section>`
+      : `<form id="fsem" class="carte pile"><p class="doux" style="margin:0">Trouve le mot du jour. Chaque mot proposé reçoit une température : plus il est proche par le sens, plus il est chaud. Dans les 1000 mots les plus proches, tu vois aussi son rang (1000 = le mot).</p>
+        <div class="ligne" style="gap:8px"><input name="mot" placeholder="Un mot…" autocomplete="off" autocapitalize="none" required style="flex:1"><button class="plein" style="width:auto;padding:0 18px">Essayer</button></div>
+        <div class="ligne entre"><span class="doux" style="font-size:12px">Noms au singulier, verbes à l’infinitif.</span><button type="button" class="leger" id="indice">💡 Indice</button></div></form>`}
+    ${dernier && !d.trouve ? `<section class="carte pile"><div class="etiquette">${dernier.indice ? 'Indice' : dernier.deja ? 'Déjà essayé' : 'Ton essai'}</div>${ligneSem(dernier, true)}</section>` : ''}
+    ${l ? `<section class="carte sem-lui"><b>${e(l.nom)}</b> <span class="doux">· ${l.n} essai${l.n > 1 ? 's' : ''}${l.meilleure != null ? ` · au plus chaud ${String(l.meilleure).replace('.', ',')} °C${l.meilleurRang ? ` (${l.meilleurRang}/1000)` : ''}` : ''}</span>${l.trouve ? ' · ✅ trouvé !' : ''}</section>` : ''}
+    <section class="carte pile"><div class="etiquette">Tes essais (${d.essais.length})</div>${tri.length ? `<div class="sem-liste">${tri.map(x => ligneSem(x, dernier && x.mot === dernier.mot)).join('')}</div>` : '<p class="doux">Lance-toi avec un premier mot, n’importe lequel.</p>'}</section>
+    ${l?.essais ? `<details class="carte"><summary><b>Les essais de ${e(l.nom)}</b></summary><div class="sem-liste" style="margin-top:8px">${[...l.essais].sort((a, b) => b.temp - a.temp).map(x => ligneSem(x)).join('')}</div></details>` : ''}
+    <p class="doux" style="font-size:12px">Le mot d’hier : <b>${e(d.hier)}</b> · Dictionnaire : frWac, J.-P. Fauconnier (CC-BY)</p></div>`;
+  brancherRetour();
+  const f = $('#fsem'); if (f) { if (!('ontouchstart' in window)) f.mot.focus();
+    f.onsubmit = ev => { ev.preventDefault(); const mot = f.mot.value.trim(); if (!mot) return; essai(async () => { const r = await api('sem_essai', { mot }); if (r.trouve) toast('🥳 Bravo, c’était « ' + r.mot + ' » !'); vueSem(r.dernier); }); }; }
+  $('#indice')?.addEventListener('click', ev => { if (!ev.target.dataset.ok) { ev.target.dataset.ok = 1; ev.target.textContent = 'Sûr ? Appuie encore'; return; } essai(async () => { const r = await api('sem_indice'); vueSem(r.dernier); }); });
 }
 
 // La Chronique : jeu de rôle coopératif (paladin et druide), dés visibles
@@ -986,7 +1012,7 @@ function brancherNotifs(refaire) {
 function demarrer() {
   if (!connecte()) return entree();
   tabs.hidden = false;
-  const [h, sous] = location.hash.slice(1).split('/'); aller(['jour', 'jeux', 'journal', 'avoir', 'nous'].includes(h) ? h : 'jour', h === 'jeux' && ['wordle', 'quiz', 'blind', 'duo', 'rpg', 'sceau'].includes(sous) ? sous : null);
+  const [h, sous] = location.hash.slice(1).split('/'); aller(['jour', 'jeux', 'journal', 'avoir', 'nous'].includes(h) ? h : 'jour', h === 'jeux' && ['wordle', 'quiz', 'blind', 'duo', 'rpg', 'sceau', 'sem'].includes(sous) ? sous : null);
   if (h) history.replaceState(null, '', location.pathname);
 }
 // Rafraîchit l'écran du jour quand on revient sur l'application (l'autre a peut-être répondu)
