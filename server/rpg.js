@@ -110,18 +110,18 @@ function resoudreDuel(a, rnd) {
   const c = a.combat, L = [], P = { paladin: statsHeros('paladin', a.heros.paladin), druide: statsHeros('druide', a.heros.druide) }, chP = c.choix.paladin, chD = c.choix.druide;
   if (chD.action === 'lune') {
     const d = de(rnd, 20);
-    L.push({ t: 'jet', qui: 'druide', action: 'Sommeil de la lune', de: d, total: d, seuil: 0, ok: true, txt: 'une lueur d’argent enveloppe le paladin… il s’effondre, endormi.' });
+    L.push({ t: 'jet', qui: 'druide', cible: 'paladin', sort: true, action: 'Sommeil de la lune', de: d, total: d, seuil: 0, ok: true, txt: 'une lueur d’argent enveloppe le paladin… il s’effondre, endormi.' });
     a.recharge = { ...(a.recharge || {}), lune: 2 }; c.pv.paladin = 0; a.fin = 'duel'; c.choix = {};
     finChapitre(a, L, 'La prêtresse remporte le duel.'); return L;
   }
   const coup = (qui, cible, bonus, degats, nom) => { const d = de(rnd, 20), tot = d + bonus, arm = P[cible].armure;
     if (d === 20 || (d !== 1 && tot >= arm)) { let dg = de(rnd, degats[0]) + degats[1]; if (d === 20) dg *= 2;
       if ((cible === 'paladin' ? chP : chD).action === 'bouclier') dg = Math.ceil(dg / 2);
-      c.pv[cible] = Math.max(1, c.pv[cible] - dg); L.push({ t: 'jet', qui, action: nom, de: d, total: tot, seuil: arm, ok: true, crit: d === 20, txt: `touche ${cible === 'druide' ? 'la prêtresse' : 'le paladin'} : −${dg} PV` }); }
-    else L.push({ t: 'jet', qui, action: nom, de: d, total: tot, seuil: arm, ok: false, txt: 'manque son coup' }); };
+      c.pv[cible] = Math.max(1, c.pv[cible] - dg); L.push({ t: 'jet', qui, cible, dg, action: nom, de: d, total: tot, seuil: arm, ok: true, crit: d === 20, txt: `touche ${cible === 'druide' ? 'la prêtresse' : 'le paladin'} : −${dg} PV` }); }
+    else L.push({ t: 'jet', qui, cible, action: nom, de: d, total: tot, seuil: arm, ok: false, txt: 'manque son coup' }); };
   if (chP.action === 'frapper') coup('paladin', 'druide', P.paladin.attaque, P.paladin.degats, 'Frapper'); else L.push({ t: 'info', qui: 'paladin', txt: 'se met en garde' });
   if (chD.action === 'ours') coup('druide', 'paladin', P.druide.attaque + 1, [10, 2], 'Forme d’ours');
-  else { const d1 = de(rnd, 6), d2 = de(rnd, 6), avant = c.pv.druide; c.pv.druide = Math.min(P.druide.pvMax, c.pv.druide + d1 + d2 + 2); L.push({ t: 'soin', qui: 'druide', des: [d1, d2], txt: `se soigne : +${c.pv.druide - avant} PV` }); }
+  else { const d1 = de(rnd, 6), d2 = de(rnd, 6), avant = c.pv.druide; c.pv.druide = Math.min(P.druide.pvMax, c.pv.druide + d1 + d2 + 2); L.push({ t: 'soin', qui: 'druide', cible: 'druide', gain: c.pv.druide - avant, des: [d1, d2], txt: `se soigne : +${c.pv.druide - avant} PV` }); }
   if (c.pv.druide <= 3) L.push({ t: 'info', qui: 'druide', txt: 'vacille… mais une lueur d’argent brille au creux de sa main' });
   c.choix = {}; c.tour++; return L;
 }
@@ -133,8 +133,8 @@ function resoudreCombat(a, rnd) {
     const d = de(rnd, 20), tot = d + bonus;
     if (d === 20 || (d !== 1 && tot >= cible.armure)) {
       const dg = (d === 20 ? 2 : 1) * (de(rnd, degats[0]) + degats[1]); cible.pv = Math.max(0, cible.pv - dg);
-      L.push({ t: 'jet', qui, action: nomAction, de: d, total: tot, seuil: cible.armure, ok: true, crit: d === 20, txt: `touche ${cible.nom} : −${dg} PV${cible.pv ? '' : ' · vaincu !'}` });
-    } else L.push({ t: 'jet', qui, action: nomAction, de: d, total: tot, seuil: cible.armure, ok: false, txt: d === 1 ? 'échec critique !' : `rate ${cible.nom}` });
+      L.push({ t: 'jet', qui, cible: 'e' + cible.id, dg, action: nomAction, de: d, total: tot, seuil: cible.armure, ok: true, crit: d === 20, txt: `touche ${cible.nom} : −${dg} PV${cible.pv ? '' : ' · vaincu !'}` });
+    } else L.push({ t: 'jet', qui, cible: 'e' + cible.id, action: nomAction, de: d, total: tot, seuil: cible.armure, ok: false, txt: d === 1 ? 'échec critique !' : `rate ${cible.nom}` });
   };
   // héros
   if (c.pv.paladin <= 0) L.push({ t: 'info', qui: 'paladin', txt: 'est à terre' });
@@ -144,10 +144,10 @@ function resoudreCombat(a, rnd) {
   else if (vivants().length) {
     if (chD.action === 'ours') attaque('druide', P.druide.attaque + 1, [10, 2 + (a.heros.druide.niveau - 1)], cibleEnnemi(chD.cible), 'Forme d’ours');
     else if (chD.action === 'racines') { const e = cibleEnnemi(chD.cible), d = de(rnd, 20); if (d >= 9) e.entrave = 2;
-      L.push({ t: 'jet', qui: 'druide', action: 'Racines', de: d, total: d, seuil: 9, ok: d >= 9, txt: d >= 9 ? `entrave ${e.nom} pour 2 tours` : 'les racines ne prennent pas' }); }
+      L.push({ t: 'jet', qui: 'druide', cible: 'e' + e.id, action: 'Racines', de: d, total: d, seuil: 9, ok: d >= 9, txt: d >= 9 ? `entrave ${e.nom} pour 2 tours` : 'les racines ne prennent pas' }); }
     else { const cible = chD.cible === 'druide' ? 'druide' : 'paladin', d1 = de(rnd, 6), d2 = de(rnd, 6), soin = d1 + d2 + 2 + (a.heros.druide.niveau - 1);
       const avant = c.pv[cible]; c.pv[cible] = Math.min(P[cible].pvMax, c.pv[cible] + soin);
-      L.push({ t: 'soin', qui: 'druide', des: [d1, d2], txt: `soigne ${cible === 'druide' ? 'elle-même' : 'le paladin'} : +${c.pv[cible] - avant} PV` }); }
+      L.push({ t: 'soin', qui: 'druide', cible, gain: c.pv[cible] - avant, des: [d1, d2], txt: `soigne ${cible === 'druide' ? 'elle-même' : 'le paladin'} : +${c.pv[cible] - avant} PV` }); }
   } else if (chD.action === 'soigner') { /* combat gagné avant son action */ }
   // ennemis
   for (const e of vivants()) {
@@ -159,8 +159,8 @@ function resoudreCombat(a, rnd) {
       let txt;
       if (cible === 'druide' && chP.action === 'bouclier' && c.pv.paladin > 0) { dg = Math.ceil(dg / 2); cible = 'paladin'; txt = `vise la druide, le bouclier du paladin encaisse : −${dg} PV`; }
       c.pv[cible] = Math.max(0, c.pv[cible] - dg);
-      L.push({ t: 'jet', qui: 'ennemi', action: `${e.nom}`, de: d, total: tot, seuil: armure, ok: true, crit: d === 20, txt: txt || `frappe ${cible === 'druide' ? 'la druide' : 'le paladin'} : −${dg} PV` });
-    } else L.push({ t: 'jet', qui: 'ennemi', action: `${e.nom}`, de: d, total: tot, seuil: armure, ok: false, txt: `rate ${cible === 'druide' ? 'la druide' : 'le paladin'}` });
+      L.push({ t: 'jet', qui: 'e' + e.id, cible, dg, action: `${e.nom}`, de: d, total: tot, seuil: armure, ok: true, crit: d === 20, txt: txt || `frappe ${cible === 'druide' ? 'la druide' : 'le paladin'} : −${dg} PV` });
+    } else L.push({ t: 'jet', qui: 'e' + e.id, cible, action: `${e.nom}`, de: d, total: tot, seuil: armure, ok: false, txt: `rate ${cible === 'druide' ? 'la druide' : 'le paladin'}` });
   }
   c.choix = {}; c.tour++;
   if (!vivants().length) {

@@ -1,5 +1,6 @@
 // Pour nous — interface (une seule page, mobile d'abord)
 import { dessinerScene, imagePortrait, imageObjet } from './rpg-art.js';
+import { creerJeu } from './rpg-jeu.js';
 import { api, get, connecte, setJeton, urlAvecJeton } from './api.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -216,8 +217,8 @@ async function vueJeux() {
 // La Chronique : jeu de rôle coopératif (paladin et druide), dés visibles
 const barre = (v, max, cls = '') => `<div class="rj ${cls}"><i style="width:${Math.max(0, Math.min(100, 100 * v / max))}%"></i><span>${v} / ${max}</span></div>`;
 function ligneRpg(l, noms) {
-  const qui = l.qui === 'paladin' ? `🛡️ ${noms.paladin}` : l.qui === 'druide' ? `🌿 ${noms.druide}` : l.qui === 'ennemi' ? '🗡️' : '';
-  if (l.t === 'jet') return `<li class="${l.qui === 'ennemi' ? 'ennemi' : ''}"><span class="d20 ${l.crit ? 'crit' : l.de === 1 ? 'fumble' : ''}">${l.de}</span><span>${qui} <b>${e(l.action)}</b> ${l.total !== l.de ? `(${l.de} + ${l.total - l.de} = ${l.total} contre ${l.seuil})` : `(contre ${l.seuil})`} : ${e(l.txt)}</span></li>`;
+  const qui = l.qui === 'paladin' ? `🛡️ ${noms.paladin}` : l.qui === 'druide' ? `🌿 ${noms.druide}` : /^e|ennemi/.test(l.qui) ? '🗡️' : '';
+  if (l.t === 'jet') return `<li class="${/^e|ennemi/.test(l.qui) ? 'ennemi' : ''}"><span class="d20 ${l.crit ? 'crit' : l.de === 1 ? 'fumble' : ''}">${l.de}</span><span>${qui} <b>${e(l.action)}</b> ${l.total !== l.de ? `(${l.de} + ${l.total - l.de} = ${l.total} contre ${l.seuil})` : `(contre ${l.seuil})`} : ${e(l.txt)}</span></li>`;
   if (l.t === 'soin') return `<li><span class="d6">${l.des[0]}</span><span class="d6">${l.des[1]}</span><span>${qui} ${e(l.txt)}</span></li>`;
   if (l.t === 'fin') return `<li class="fin">🏆 ${e(l.txt)}</li>`;
   if (l.t === 'recit') return `<li class="doux">${e(l.txt)}</li>`;
@@ -244,63 +245,100 @@ async function vueSceau() {
   $('#effacer').onclick = () => { marques = {}; sauver(); vueSceau(); };
   $('#fsceau').onsubmit = ev => { ev.preventDefault(); essai(async () => { await api('rpg_debloquer', { code: ev.target.code.value }); toast('🔓 Le sceau se brise !'); S.acc = null; aller('jeux', 'rpg'); }); };
 }
-async function vueRpg(anim = false) {
+async function vueRpg() {
   const r = await essai(() => api('rpg')); if (!r || S.tab !== 'jeux' || S.sous !== 'rpg') return;
-  const acc = S.acc || await essai(chargerAccueil), a = r.a, c = a.combat, moi = r.role, lui = moi === 'paladin' ? 'druide' : 'paladin';
-  const noms = { [moi]: 'Toi', [lui]: e(acc?.lui?.nom || 'l’autre') };
-  const vuKey = k => 'bulle_rpg_vu_' + k;
-  const dejaVu = k => { try { return !!localStorage.getItem(vuKey(k)); } catch { return true; } };
-  const fiche = k => { const h = r.heros[k], pv = c ? c.pv[k] : h.pvMax; return `<div class="fiche-h ${k} ${c && pv <= 0 ? 'ko' : ''}"><div><b>${k === 'paladin' ? '🛡️ Paladin' : '🌿 Druide'}</b> <span class="doux">niv. ${h.niveau}</span><div class="doux">${noms[k]}</div></div>
-    ${barre(pv, h.pvMax, 'pv')}${barre(h.xp, h.xpNiveau, 'xp')}<div class="doux" style="font-size:12px">Armure ${h.armure} · Attaque +${h.attaque}</div></div>`; };
-  const dernier = [...(a.log || [])].reverse().find(x => x.t === 'tour');
-  const recit = r.chapitre ? `<details class="carte recit" ${c || a.tour ? '' : 'open'}><summary><b>📜 ${e(r.chapitre.titre)}</b></summary>${r.chapitre.recit.map(p => `<p>${e(p)}</p>`).join('')}</details>` : '';
-  let scene;
-  if (c) {
-    const ch = c.choix || {}, fait = r.choisi;
-    scene = `<section class="carte pile"><div class="etiquette">${c.duel ? 'Duel' : 'Combat'} · tour ${c.tour}</div>
-      ${c.duel ? `<p class="doux">${moi === 'paladin' ? 'Tu affrontes la prêtresse.' : 'Tu affrontes le paladin.'}</p>` : ''}<div class="ennemis">${c.ennemis.map(x => `<button class="ennemi ${x.pv <= 0 ? 'mort' : ''} ${S.rpgCible === x.id ? 'vise' : ''}" data-cible="${x.id}" ${x.pv <= 0 ? 'disabled' : ''}><b>🗡️ ${e(x.nom)}</b>${x.entrave ? '<span class="doux">🌱 entravé</span>' : ''}${barre(x.pv, x.pvMax, 'pv')}</button>`).join('')}</div>
-      ${fait ? `<p class="doux">✅ Ton action est choisie. ${r.attendLautre ? `On attend ${noms[lui]} pour lancer les dés…` : ''}</p>`
-        : c.pv[moi] <= 0 ? `<p class="doux">Tu es à terre… ${moi === 'paladin' ? 'La druide peut te soigner.' : 'Le paladin doit tenir seul.'}</p><button class="contour" data-act="${moi === 'paladin' ? 'bouclier' : 'soigner'}">Passer mon tour</button>`
-        : `<div class="etiquette">Ton action</div><div class="actions-rpg">${Object.entries(r.actions[moi]).map(([k, x]) => `<button class="contour ${S.rpgAction === k ? 'actif' : ''}" data-act="${k}"><b>${x.nom}</b><span class="doux">${e(x.aide)}</span></button>`).join('')}</div>
-          ${S.rpgAction && r.actions[moi][S.rpgAction].cible === 'ennemi' ? '<p class="doux">Touche l’ennemi à viser, puis confirme.</p>' : ''}
-          ${S.rpgAction && r.actions[moi][S.rpgAction].cible === 'heros' ? `<div class="ligne" style="gap:8px"><button class="contour ${S.rpgCible === 'paladin' ? 'actif' : ''}" data-soin="paladin">Le paladin (${c.pv.paladin} PV)</button><button class="contour ${S.rpgCible === 'druide' ? 'actif' : ''}" data-soin="druide">Moi-même (${c.pv.druide} PV)</button></div>` : ''}
-          <button class="plein" id="valider" ${S.rpgAction && (r.actions[moi][S.rpgAction].cible == null || S.rpgCible != null) ? '' : 'disabled'}>🎲 Valider mon action</button>`}
-      ${ch[lui] ? `<p class="doux">${noms[lui]} a choisi son action (secrète jusqu’aux dés).</p>` : ''}</section>`;
-  } else if (r.suite) scene = `<section class="carte pile rose"><h3>À suivre…</h3><p class="doux">La suite de l’histoire n’est pas encore écrite.</p></section>`;
-  else scene = `<section class="carte pile">${a.fin === 'defaite' ? '<h3>💀 Vous êtes tombés…</h3><p class="doux">Relevez-vous et retentez le combat.</p>' : ''}<button class="plein" id="combat" ${!a.tour && r.chapitre && !dejaVu('avant' + a.chapitre) ? 'hidden' : ''}>⚔️ ${a.fin === 'defaite' ? 'Retenter le combat' : r.lieu === 'duel' ? 'Commencer le duel' : 'Affronter l’embuscade'}</button></section>`;
-  const dialogueAuto = !c && r.chapitre && !a.tour && !dejaVu('avant' + a.chapitre) ? { k: 'avant' + a.chapitre, l: r.chapitre.avant }
-    : !c && (a.fin === 'victoire' || a.fin === 'duel') && r.apres && !dejaVu('apres' + (a.fini || []).slice(-1)[0]) ? { k: 'apres' + (a.fini || []).slice(-1)[0], l: r.apres } : null;
-  const onglet = S.rpgOnglet || 'scene';
-  app.innerHTML = `<div class="pile apparait">${retour('jeux', 'Jeux')}<h1>La Chronique</h1>
-    <div class="scene-rpg"><canvas id="scene" width="192" height="108"></canvas><div id="dialogue" hidden></div></div>
-    <div class="onglets-rpg">${[['scene', '⚔️ Scène'], ['carte', '🗺️ Carte'], ['sac', '🎒 Inventaire']].map(([k, t]) => `<button class="${onglet === k ? 'actif' : ''}" data-ong="${k}">${t}</button>`).join('')}
-      ${r.chapitre?.avant || r.apres ? '<button data-revoir>💬</button>' : ''}</div>
-    ${onglet === 'sac' ? `<section class="carte pile"><div class="etiquette">Inventaires · 🪙 ${a.or || 0} pièces d’or en commun</div>
-      ${['paladin', 'druide'].map(k => `<div><b>${k === 'paladin' ? '🛡️ Paladin' : '🌿 Druide'}</b> <span class="doux">${noms[k]}</span><div class="sac">${Object.entries(a.inv[k] || {}).filter(([, n]) => n > 0).map(([o, n]) => `<div class="case-sac" title="${e(r.nomsObjets[o] || o)}"><img src="${imageObjet(o, 4)}" alt=""><span>${e(r.nomsObjets[o] || o)}</span>${n > 1 ? `<i>×${n}</i>` : ''}</div>`).join('')}</div></div>`).join('')}</section>` : ''}
-    ${recit}
-    
-    <div class="duo-heros">${fiche('paladin')}${fiche('druide')}</div>${scene}
-    ${dernier ? `<section class="carte pile"><div class="etiquette">Dernier tour · les dés</div><ul class="des-rpg ${anim ? 'roule' : ''}">${dernier.lignes.map(l => ligneRpg(l, noms)).join('')}</ul></section>` : ''}
-    ${(a.log || []).filter(x => x.t === 'tour').length > 1 ? `<details class="carte"><summary><b>Tours précédents</b></summary>${[...a.log].filter(x => x.t === 'tour').reverse().slice(1).map(t => `<div class="etiquette" style="margin-top:10px">Tour ${t.n}</div><ul class="des-rpg">${t.lignes.map(l => ligneRpg(l, noms)).join('')}</ul>`).join('')}</details>` : ''}</div>`;
+  const acc = S.acc || await essai(chargerAccueil), moi = r.role, lui = moi === 'paladin' ? 'druide' : 'paladin', nomLui = e(acc?.lui?.nom || 'l’autre');
+  app.innerHTML = `<div class="rpg-ecran apparait">${retour('jeux', 'Jeux')}
+    <div class="rpg-hud"><div id="hudP"></div><div class="rpg-icones"><button data-pan="sac" title="Inventaire">🎒</button><button data-pan="carte" title="Carte">🗺️</button><button data-pan="des" title="Journal des dés">📜</button></div><div id="hudD"></div></div>
+    <div id="jeu"></div><div id="aide" class="rpg-aide"></div><div id="barre" class="rpg-barre"></div><div id="panneau" class="rpg-panneau" hidden></div></div>`;
   brancherRetour();
-  const cv = $('#scene'); dessinerScene(cv, onglet === 'carte' || !c ? { lieu: onglet === 'carte' ? 'carte' : r.lieu, etape: a.chapitre, heros: { paladin: { pv: r.heros.paladin.pvMax, pvMax: r.heros.paladin.pvMax }, druide: { pv: r.heros.druide.pvMax, pvMax: r.heros.druide.pvMax } }, ennemis: !c && !a.fini?.length ? (r.chapitre?.ennemis || []).map(() => ({ pv: 1, pvMax: 1 })) : [] }
-    : { lieu: r.lieu, heros: { paladin: { pv: c.pv.paladin, pvMax: r.heros.paladin.pvMax }, druide: { pv: c.pv.druide, pvMax: r.heros.druide.pvMax } }, ennemis: c.ennemis });
-  $$('[data-ong]').forEach(b => b.onclick = () => { S.rpgOnglet = b.dataset.ong; vueRpg(); });
-  const jouerDialogue = (d, fini) => { const box = $('#dialogue'); let i = 0;
-    const montrer = () => { const [qui, txt] = d.l[i], nom = qui === 'paladin' ? 'Le paladin' : qui === 'druide' ? 'La prêtresse' : qui === 'recit' ? '' : 'Un brigand', droite = qui === 'brigand';
-      box.hidden = false; box.className = droite ? 'droite' : '';
-      box.innerHTML = `${qui === 'recit' ? '' : `<img src="${imagePortrait(qui, 4, droite)}" alt="">`}<div><b>${e(nom)}</b><p class="${qui === 'recit' ? 'narration' : ''}">${e(txt)}</p><span class="suite-d">${i + 1}/${d.l.length} · touche pour continuer ▸</span></div>`; };
-    box.onclick = () => { i++; if (i < d.l.length) return montrer(); box.hidden = true; try { localStorage.setItem(vuKey(d.k), '1'); } catch {} fini?.(); };
-    montrer(); };
-  if (dialogueAuto) jouerDialogue(dialogueAuto, () => vueRpg());
-  $('[data-revoir]')?.addEventListener('click', () => jouerDialogue((a.fin === 'victoire' || a.fin === 'duel') && r.apres ? { k: 'x', l: r.apres } : { k: 'x', l: r.chapitre.avant }));
-  $('#combat')?.addEventListener('click', () => essai(async () => { await api('rpg_commencer'); S.rpgAction = S.rpgCible = null; vueRpg(); }));
-  $$('[data-act]').forEach(b => b.onclick = () => { S.rpgAction = b.dataset.act; S.rpgCible = null; if (b.textContent.includes('Passer')) return envoyer(); vueRpg(); });
-  $$('.ennemi[data-cible]').forEach(b => b.onclick = () => { if (!S.rpgAction || r.actions[moi][S.rpgAction]?.cible !== 'ennemi') return toast('Choisis d’abord une action'); S.rpgCible = +b.dataset.cible; vueRpg(); });
-  $$('[data-soin]').forEach(b => b.onclick = () => { S.rpgCible = b.dataset.soin; vueRpg(); });
-  const envoyer = () => essai(async () => { const x = await api('rpg_agir', { action: S.rpgAction, cible: S.rpgCible }); S.rpgAction = S.rpgCible = null;
-    if (x.lignes) { toast('🎲 Les dés roulent !'); vueRpg(true); } else { toast('Action choisie ✅'); vueRpg(); } });
-  $('#valider')?.addEventListener('click', envoyer);
+  const jeu = creerJeu($('#jeu'), { viser: i => { if (S.rpgBesoin !== 'ennemi') return; S.rpgCible = i; jeu.J.cibleVisee = i; barreActions(); }, sol: (x) => avancer(x) });
+  const J = jeu.J, vuKey = k => 'bulle_rpg_vu_' + k, dejaVu = k => { try { return !!localStorage.getItem(vuKey(k)); } catch { return true; } }, marquer = k => { try { localStorage.setItem(vuKey(k), '1'); } catch {} };
+  let R = r, occupe = false;
+  const hud = () => { for (const [id, k] of [['#hudP', 'paladin'], ['#hudD', 'druide']]) { const h = R.heros[k], pv = R.a.combat ? R.a.combat.pv[k] : h.pvMax;
+    $(id).innerHTML = `<img src="${imagePortrait(k, 2, k === 'druide')}" alt=""><div><b>${k === moi ? 'Toi' : nomLui}</b> <span>niv. ${h.niveau}</span>${barre(pv, h.pvMax, 'pv')}</div>`; $(id).className = 'hud-h ' + k; } };
+  const aide = t => { $('#aide').textContent = t || ''; };
+  function placer() {
+    const a = R.a, c = a.combat, lieu = R.lieu; J.lieu = lieu; J.titre = null; J.montrerPv = !!c; J.cibleVisee = S.rpgCible ?? null;
+    const P = J.heros.paladin, D = J.heros.druide; P.attache = D.cache = P.dort = false;
+    const pv = k => c ? c.pv[k] : R.heros[k].pvMax; P.pv = pv('paladin'); P.pvMax = R.heros.paladin.pvMax; D.pv = pv('druide'); D.pvMax = R.heros.druide.pvMax;
+    if (c) J.ennemis = c.ennemis.map(x => ({ ...x, visible: true }));
+    else if (lieu === 'embuscade' && R.chapitre) J.ennemis = R.chapitre.ennemis.map((n, i) => ({ nom: n, pv: 1, pvMax: 1, visible: dejaVu('avant' + a.chapitre) }));
+    else J.ennemis = lieu === 'duel' ? [] : J.ennemis.map(x => ({ ...x, pv: 0 }));
+    J.cachesVisibles = false;
+    if (lieu === 'duel') { D.x = D.vx = 64; D.y = 68; P.x = P.vx = 104; P.y = 66; J.ennemis = [0, 1, 2, 3].map(() => ({ pv: 0, pvMax: 1 })); }
+    else if (lieu === 'camp') { P.x = P.vx = 56; P.y = 66; P.attache = true; D.x = D.vx = 128; D.y = 70; D.dir = -1; J.ennemis = []; }
+    else if (c || dejaVu('avant' + a.chapitre)) { P.x = P.vx = 80; P.y = 66; D.x = D.vx = 62; D.y = 68; }
+    else if (P.x > 75) { P.x = P.vx = 14; D.x = D.vx = 0; }
+    if (R.suite && !c) J.titre = 'À suivre…';
+    if (a.fin === 'defaite' && !c) J.titre = 'Vous êtes tombés…';
+  }
+  function barreActions() {
+    const a = R.a, c = a.combat, b = $('#barre');
+    if (!c) {
+      if (R.suite) { b.innerHTML = ''; aide('La suite de l’histoire n’est pas encore écrite.'); return; }
+      const pret = R.lieu === 'duel' ? dejaVu('avant' + a.chapitre) : dejaVu('avant' + a.chapitre);
+      if (!pret) { b.innerHTML = ''; aide(R.lieu === 'embuscade' ? '👆 Touche la route pour avancer' : ''); return; }
+      b.innerHTML = `<button class="plein" id="combat">⚔️ ${a.fin === 'defaite' ? 'Retenter' : R.lieu === 'duel' ? 'Commencer le duel' : 'Combattre'}</button>`; aide('');
+      $('#combat').onclick = () => essai(async () => { R = await api('rpg_commencer'); S.rpgAction = S.rpgCible = null; placer(); hud(); barreActions(); });
+      return;
+    }
+    if (R.choisi) { b.innerHTML = ''; aide(`⏳ Action choisie. On attend ${nomLui}…`); return; }
+    if (c.pv[moi] <= 0) { b.innerHTML = '<button class="contour" id="passe">Passer (à terre)</button>'; aide('Tu es à terre…'); $('#passe').onclick = () => envoyer(moi === 'paladin' ? 'bouclier' : 'soigner', null); return; }
+    const acts = R.actions[moi], act = S.rpgAction && acts[S.rpgAction];
+    S.rpgBesoin = act?.cible || null;
+    b.innerHTML = `<div class="rpg-acts">${Object.entries(acts).map(([k, x]) => `<button class="${S.rpgAction === k ? 'actif' : ''} ${k === 'lune' ? 'sort' : ''}" data-act="${k}" title="${e(x.aide)}"><span>${x.nom.split(' ')[0]}</span><small>${e(x.nom.split(' ').slice(1).join(' '))}</small></button>`).join('')}</div>
+      ${act?.cible === 'heros' ? `<div class="ligne" style="gap:6px"><button class="contour ${S.rpgCible === 'paladin' ? 'actif' : ''}" data-soin="paladin">🛡️ Paladin</button><button class="contour ${S.rpgCible === 'druide' ? 'actif' : ''}" data-soin="druide">🌿 Moi</button></div>` : ''}
+      <button class="plein" id="lancer" ${act && (!act.cible || S.rpgCible != null) ? '' : 'disabled'}>🎲 Lancer les dés</button>`;
+    aide(!act ? 'Choisis ton action' : act.cible === 'ennemi' && S.rpgCible == null ? '👆 Touche le brigand à viser' : act.aide);
+    $$('[data-act]').forEach(x => x.onclick = () => { S.rpgAction = x.dataset.act; S.rpgCible = null; J.cibleVisee = null; barreActions(); });
+    $$('[data-soin]').forEach(x => x.onclick = () => { S.rpgCible = x.dataset.soin; barreActions(); });
+    $('#lancer').onclick = () => envoyer(S.rpgAction, S.rpgCible);
+  }
+  const envoyer = (action, cible) => essai(async () => { occupe = true; $('#barre').innerHTML = ''; const x = await api('rpg_agir', { action, cible }); S.rpgAction = S.rpgCible = null; J.cibleVisee = null;
+    if (x.lignes) await jouerTour(x.lignes); R = x; occupe = false; apres(); });
+  async function jouerTour(lignes) { aide('🎲 Les dés roulent…'); await jeu.rejouer(lignes); }
+  async function apres() {
+    placer(); hud(); barreActions();
+    const a = R.a, k = 'apres' + (a.fini || []).slice(-1)[0];
+    if (!a.combat && (a.fin === 'victoire' || a.fin === 'duel') && R.apres && !dejaVu(k)) {
+      aide(''); $('#barre').innerHTML = '';
+      const lignes = [...R.apres], avantCamp = [];
+      if (a.fin === 'duel') { J.lieu = 'duel'; J.heros.paladin.dort = true; J.heros.paladin.x = 104; J.heros.druide.x = 64; }
+      else { J.lieu = 'embuscade'; J.heros.paladin.x = 80; J.heros.druide.x = 62; }
+      for (const l of lignes) { if (l[0] === 'recit') { await jeu.pause(300); J.lieu = 'camp'; J.heros.paladin.dort = false; Object.assign(J.heros.paladin, { x: 56, vx: 56, y: 66, attache: true }); Object.assign(J.heros.druide, { x: 128, vx: 128, y: 70, dir: -1 }); } await jeu.dialogue([l]); }
+      marquer(k); placer(); barreActions();
+    }
+  }
+  async function avancer(x) {
+    const a = R.a;
+    if (a.combat || R.lieu !== 'embuscade' || dejaVu('avant' + a.chapitre) || occupe) return;
+    J.heros.paladin.vx = Math.min(80, x - 7); J.heros.druide.vx = Math.max(0, J.heros.paladin.vx - 18);
+    if (J.heros.paladin.vx >= 70) { occupe = true; aide(''); await jeu.pause(1400); await jeu.dialogue(R.chapitre.avant); J.ennemis.forEach(x => x.visible = true); marquer('avant' + a.chapitre); occupe = false; placer(); barreActions(); }
+  }
+  // panneaux : inventaire, carte, journal des dés
+  $$('[data-pan]').forEach(b => b.onclick = () => { const p = $('#panneau'), q = b.dataset.pan; if (!p.hidden && p.dataset.q === q) { p.hidden = true; return; } p.dataset.q = q; p.hidden = false;
+    const a = R.a, noms = { [moi]: 'Toi', [lui]: nomLui };
+    p.innerHTML = q === 'sac' ? `<div class="ligne entre"><b>🎒 Inventaires</b><span>🪙 ${a.or || 0}</span></div>${['paladin', 'druide'].map(k => `<div><b>${k === 'paladin' ? '🛡️' : '🌿'} ${noms[k]}</b><div class="sac">${Object.entries(a.inv[k] || {}).filter(([, n]) => n > 0).map(([o, n]) => `<div class="case-sac"><img src="${imageObjet(o, 4)}" alt=""><span>${e(R.nomsObjets[o] || o)}</span>${n > 1 ? `<i>×${n}</i>` : ''}</div>`).join('')}</div></div>`).join('')}${R.recharge?.lune > 0 ? `<p class="doux">🌙 Sommeil de la lune : se recharge encore ${R.recharge.lune} chapitre${R.recharge.lune > 1 ? 's' : ''}.</p>` : ''}`
+      : q === 'carte' ? `<b>🗺️ La route du donjon</b><canvas id="carteC" width="192" height="108"></canvas>`
+      : `<b>📜 Journal des dés</b>${[...(a.log || [])].filter(x => x.t === 'tour').reverse().slice(0, 8).map(t => `<div class="etiquette" style="margin-top:8px">Tour ${t.n}</div><ul class="des-rpg">${t.lignes.map(l => ligneRpg(l, { [moi]: 'Toi', [lui]: nomLui })).join('')}</ul>`).join('') || '<p class="doux">Pas encore de combat.</p>'}`;
+    if (q === 'carte') dessinerScene($('#carteC'), { lieu: 'carte', etape: a.chapitre });
+    p.insertAdjacentHTML('beforeend', '<button class="leger" id="fermerPan">Fermer</button>'); $('#fermerPan').onclick = () => { p.hidden = true; };
+  });
+  placer(); hud(); barreActions();
+  // dialogue d'ouverture du duel (pas de marche)
+  if (!R.a.combat && R.lieu === 'duel' && R.chapitre && !dejaVu('avant' + R.a.chapitre)) { occupe = true; await jeu.pause(500); await jeu.dialogue(R.chapitre.avant); marquer('avant' + R.a.chapitre); occupe = false; barreActions(); }
+  else apres();
+  // l'autre joue : on vérifie toutes les 5 s et on rejoue son tour
+  clearInterval(S.rpgSonde);
+  S.rpgSonde = setInterval(async () => {
+    if (S.tab !== 'jeux' || S.sous !== 'rpg' || !document.body.contains($('#jeu'))) return clearInterval(S.rpgSonde);
+    if (occupe || document.hidden) return;
+    const n = await api('rpg').catch(() => null); if (!n) return;
+    const avant = R.a.tour || 0, combatAvant = !!R.a.combat;
+    if ((n.a.tour || 0) > avant) { occupe = true; const t = [...n.a.log].reverse().find(x => x.t === 'tour'); if (t) await jouerTour(t.lignes); R = n; occupe = false; apres(); }
+    else if (!!n.a.combat !== combatAvant || n.choisi !== R.choisi) { R = n; placer(); hud(); barreActions(); }
+  }, 5000);
 }
 
 // Duo d'espions (coopératif, façon Codenames Duo)
