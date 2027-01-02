@@ -435,7 +435,7 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       const verts = new Set(p.revel.filter(r => r.c === 'V').map(r => r.i));
       const total = new Set([...maCle.keys()].filter(i => maCle[i] === 'V' || saCle[i] === 'V')).size;
       const fini = p.etat !== 'jeu';
-      const anciennes = await all(`select id, etat, tours, created_at, updated_at, revel, histo, mots from bulle_duo where couple_id = $1 and id <> $2 and etat <> 'jeu' order by created_at desc limit 30`, [moi.couple_id, p.id]);
+      const anciennes = await all(`select id, etat, tours, created_at, updated_at, revel, histo, mots from bulle_duo where couple_id = $1 and etat <> 'jeu' order by created_at desc limit 30`, [moi.couple_id]);
       const passees = anciennes.map(x => ({ id: x.id, etat: x.etat, le: x.updated_at, debut: x.created_at, indices: 9 - x.tours,
         agents: new Set(x.revel.filter(r => r.c === 'V').map(r => r.i)).size,
         histo: (x.histo || []).map(h => ({ ...h, par: undefined, par_moi: h.par === moi.id })) }));
