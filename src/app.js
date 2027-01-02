@@ -80,8 +80,13 @@ function compteARebours(iso) {
   return `<div class="compte"><div><b>${j}</b><span>jours</span></div><div><b>${h}</b><span>heures</span></div><div><b>${m}</b><span>min</span></div><div><b>${s}</b><span>sec</span></div></div>`;
 }
 
+async function historiquesJournal(a) {
+  await questionsPassees(a);
+  const d = await essai(() => api('duo')); if (!d?.passees?.length || S.tab !== 'journal') return;
+  const w = document.createElement('div'); w.innerHTML = blocDuoParties(d, e(a.lui?.nom || 'ta moitié'), a.moi.nom); $('#histos')?.appendChild(w.firstElementChild);
+}
 async function questionsPassees(a) {
-  const hist = await essai(() => api('historique')); if (!hist?.length || S.tab !== 'jour') return;
+  const hist = await essai(() => api('historique')); if (!hist?.length || S.tab !== 'journal') return;
   const bloc = document.createElement('details'); bloc.className = 'carte pile nos-parties'; bloc.open = !!S.histoOuvert;
   const MAX = 10, rendre = () => {
     const l = S.histoTout ? hist : hist.slice(0, MAX);
@@ -93,7 +98,7 @@ async function questionsPassees(a) {
     $('#histoPlus', bloc)?.addEventListener('click', () => { S.histoTout = !S.histoTout; rendre(); });
   };
   rendre(); bloc.addEventListener('toggle', () => { S.histoOuvert = bloc.open; });
-  $('#app > .pile')?.appendChild(bloc);
+  $('#histos')?.appendChild(bloc);
 }
 async function vueJour() {
   const a = await essai(chargerAccueil); if (!a || S.tab !== 'jour') return;
@@ -162,7 +167,6 @@ async function vueJour() {
   $('#fmot').onsubmit = ev => { ev.preventDefault(); const f = Object.fromEntries(new FormData(ev.target)); essai(async () => { await api('mot', f); toast('Mot déposé 💌'); vueJour(); }); };
   $('#prochain')?.addEventListener('click', () => { S.jourChoisi = a.prochain.debut; S.mois = a.prochain.debut.slice(0, 7); aller('nous'); });
   if ($('#compte')) { clearInterval(S.chrono); S.chrono = setInterval(() => { const c = $('#compte'); if (!c) return clearInterval(S.chrono); const x = compteARebours(a.couple.retrouvailles); if (x) c.innerHTML = x; }, 1000); }
-  questionsPassees(a);
 }
 function vueJourModif(t) {
   const sec = $('.question').parentElement;
@@ -207,6 +211,11 @@ async function vueJeux() {
 // Duo d'espions (coopératif, façon Codenames Duo)
 const duoTexte = d => !d ? 'Coopératif : trouvez les 15 agents à deux' : d.etat !== 'jeu' ? (d.etat === 'gagne' ? 'Mission réussie ! Nouvelle partie ?' : 'Mission échouée. Nouvelle partie ?')
   : d.a_moi ? (d.donneur_moi ? 'À toi de donner un indice' : 'À toi de deviner') : 'On attend l’autre…';
+function blocDuoParties(d, nomLui, nomMoi) {
+  return d.passees?.length ? `<details class="carte pile nos-parties"><summary class="etiquette">Nos parties · ${d.bilan.gagnees} gagnée${d.bilan.gagnees > 1 ? 's' : ''}, ${d.bilan.perdues} perdue${d.bilan.perdues > 1 ? 's' : ''}</summary>
+      ${d.passees.map(x => `<details class="partie-duo"><summary><span>${x.etat === 'gagne' ? '🎉 Gagnée' : x.etat === 'abandon' ? '🏳️ Abandonnée' : (() => { const n = x.histo.find(h => h.c === 'N'); return n ? `💀 Perdue : ${n.par_moi ? e(nomMoi) : nomLui} a touché ${e(n.mot)}` : n === undefined && x.histo.length ? '💀 Perdue : plus d’indices' : '💀 Perdue'; })()} · ${x.agents}/15 agents · ${x.indices} indice${x.indices > 1 ? 's' : ''}</span><span class="doux">${e(new Date(x.le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }))}</span></summary>
+        ${x.histo.length ? histoDuo(x.histo, nomLui) : '<p class="doux">Pas d’historique détaillé pour cette partie.</p>'}</details>`).join('')}</details>` : '';
+}
 function histoDuo(histo, nomLui) {
   return `<ol class="histo-duo">${histo.slice().reverse().map(h => {
     const qui = h.par_moi ? 'Toi' : nomLui, quand = new Date(h.a).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
@@ -244,9 +253,7 @@ async function vueDuo() {
     ${bandeau}<div class="duo-grille">${cartes}</div>
     <p class="doux" style="font-size:12px">Contour vert = agent sur ta clé, ☠ = assassin. Carte pleine verte = agent trouvé. Point gris = carte grise déjà touchée.</p>
     ${d.histo?.length ? `<section class="carte pile"><div class="etiquette">Historique de la partie</div>${histoDuo(d.histo, nomLui)}</section>` : ''}
-    ${d.passees?.length ? `<details class="carte pile nos-parties"><summary class="etiquette">Nos parties · ${d.bilan.gagnees} gagnée${d.bilan.gagnees > 1 ? 's' : ''}, ${d.bilan.perdues} perdue${d.bilan.perdues > 1 ? 's' : ''}</summary>
-      ${d.passees.map(x => `<details class="partie-duo"><summary><span>${x.etat === 'gagne' ? '🎉 Gagnée' : x.etat === 'abandon' ? '🏳️ Abandonnée' : '💀 Perdue'} · ${x.agents}/15 agents · ${x.indices} indice${x.indices > 1 ? 's' : ''}</span><span class="doux">${e(new Date(x.le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }))}</span></summary>
-        ${x.histo.length ? histoDuo(x.histo, nomLui) : '<p class="doux">Pas d’historique détaillé pour cette partie.</p>'}</details>`).join('')}</details>` : ''}
+    <p class="doux" style="font-size:12px">Vos parties passées (et qui a touché l’assassin) sont dans l’onglet Journal.</p>
     ${regles}<button class="leger" id="nouv">${fini ? '🕵️ Nouvelle partie' : 'Abandonner et recommencer'}</button></div>`;
   $('#find')?.addEventListener('submit', ev => { ev.preventDefault(); const f = ev.target; essai(async () => { await api('duo_indice', { mot: f.mot.value, nombre: f.nombre.value }); toast('Indice envoyé 🕵️'); vueDuo(); }); });
   $('#passer')?.addEventListener('click', () => essai(async () => { await api('duo_deviner', { passer: true }); vueDuo(); }));
@@ -520,7 +527,7 @@ async function vueJournal(plus = false) {
     <section class="carte rose"><div class="etiquette">Aperçu</div>
       <div class="compte" style="grid-template-columns:repeat(3,1fr)"><div><b>${b.serie}</b><span>jours de suite 🔥</span></div>
       <div><b>${b.meilleureSerie}</b><span>meilleure série</span></div><div><b>${b.joursEnsemble}</b><span>questions à deux</span></div></div>
-      <p class="doux" style="text-align:center;margin-top:8px">${b.ensemble != null ? `${b.ensemble} jours ensemble · ` : ''}${b.avoir.vus} vu${b.avoir.vus > 1 ? 's' : ''} ensemble · ${P.moi.mots + P.lui.mots} petit${P.moi.mots + P.lui.mots > 1 ? 's' : ''} mot${P.moi.mots + P.lui.mots > 1 ? 's' : ''}</p></section>
+      <p class="doux" style="text-align:center;margin-top:8px">${b.ensemble != null ? `${b.ensemble} jours ensemble · ` : ''}${b.avoir.vus} chose${b.avoir.vus > 1 ? 's' : ''} faite${b.avoir.vus > 1 ? 's' : ''} ensemble · ${P.moi.mots + P.lui.mots} petit${P.moi.mots + P.lui.mots > 1 ? 's' : ''} mot${P.moi.mots + P.lui.mots > 1 ? 's' : ''}</p></section>
 
     <section class="carte pile"><div class="etiquette">Duels</div>
       <div><h3>🟩 Mot du jour</h3>${barreDuel(b.duels.wordle, nomLui)}<p class="doux">Ce mois-ci : toi ${b.duels.wordleMois.moi} – ${b.duels.wordleMois.lui} ${nomLui}</p></div>
@@ -544,6 +551,7 @@ async function vueJournal(plus = false) {
       ${ligne('Petits mots', p => p.mots)}
       ${ligne('Note moyenne « À faire »', p => p.noteMoyenne != null ? String(p.noteMoyenne).replace('.', ',') + ' ★' : '–')}</div>
       ${b.avoir.notes_deux ? `<p class="doux">🍿 ${b.avoir.notes_deux} titre${b.avoir.notes_deux > 1 ? 's' : ''} notés par vous deux, dont ${b.avoir.accords} avec la même note 💞 · ${b.avoir.a_voir} encore à faire</p>` : ''}</section>
+    <div class="etiquette">Nos historiques</div><div id="histos" class="pile"></div>
 
     <h2 style="margin-top:22px">Historique</h2>
     ${S.journal.length ? S.journal.map(jour).join('') : '<div class="vide"><div class="ic">📖</div>Rien encore : répondez à la question du jour ou jouez au mot du jour, et ça s’affichera ici.</div>'}
@@ -553,6 +561,7 @@ async function vueJournal(plus = false) {
     const y = window.scrollY, j = await api('journal', { avant: S.suite });
     S.journal = [...S.journal, ...j.jours]; S.suite = j.suite; await vueJournal(true); window.scrollTo(0, y);
   }));
+  historiquesJournal(a);
 }
 
 // ---------------------------------------------------------------- Calendrier : humeurs + nos moments
