@@ -91,7 +91,7 @@ async function questionsPassees(a) {
   const bloc = document.createElement('details'); bloc.className = 'carte pile nos-parties'; bloc.open = !!S.histoOuvert;
   const MAX = 10, rendre = () => {
     const l = S.histoTout ? hist : hist.slice(0, MAX);
-    bloc.innerHTML = `<summary class="etiquette">Les questions précédentes (${hist.length})</summary>${l.map(h => `<div class="pile" style="border-top:1px solid var(--ligne);padding-top:12px">
+    bloc.innerHTML = `<summary class="etiquette">💬 Questions (${hist.length})</summary>${l.map(h => `<div class="pile" style="border-top:1px solid var(--ligne);padding-top:12px">
       <div class="doux">${e(dateFr(h.jour, { weekday: 'long', day: 'numeric', month: 'long' }))}</div><b>${e(h.question)}</b>
       ${h.moi ? `<div class="bulle-rep"><div class="qui">${e(a.moi.emoji)} Toi</div>${nl(h.moi)}</div>` : '<div class="doux">Tu n’avais pas répondu.</div>'}
       ${h.lui ? `<div class="bulle-rep"><div class="qui">${e(a.lui?.emoji)} ${e(a.lui?.nom)}</div>${nl(h.lui)}</div>` : `<div class="doux">${e(a.lui?.nom || 'L’autre')} n’avait pas répondu.</div>`}</div>`).join('')}
@@ -213,7 +213,7 @@ async function vueJeux() {
 const duoTexte = d => !d ? 'Coopératif : trouvez les 15 agents à deux' : d.etat !== 'jeu' ? (d.etat === 'gagne' ? 'Mission réussie ! Nouvelle partie ?' : 'Mission échouée. Nouvelle partie ?')
   : d.a_moi ? (d.donneur_moi ? 'À toi de donner un indice' : 'À toi de deviner') : 'On attend l’autre…';
 function blocDuoParties(d, nomLui, nomMoi) {
-  return d.passees?.length ? `<details class="carte pile nos-parties"><summary class="etiquette">Nos parties · ${d.bilan.gagnees} gagnée${d.bilan.gagnees > 1 ? 's' : ''}, ${d.bilan.perdues} perdue${d.bilan.perdues > 1 ? 's' : ''}</summary>
+  return d.passees?.length ? `<details class="carte pile nos-parties"><summary class="etiquette">🕵️ Duo · ${d.bilan.gagnees} 🎉 ${d.bilan.perdues} 💀</summary>
       ${d.passees.map(x => `<details class="partie-duo"><summary><span>${x.etat === 'gagne' ? '🎉 Gagnée' : x.etat === 'abandon' ? '🏳️ Abandonnée' : (() => { const n = x.histo.find(h => h.c === 'N'); return n ? `💀 Perdue : ${n.par_moi ? e(nomMoi) : nomLui} a touché ${e(n.mot)}` : n === undefined && x.histo.length ? '💀 Perdue : plus d’indices' : '💀 Perdue'; })()} · ${x.agents}/15 agents · ${x.indices} indice${x.indices > 1 ? 's' : ''}</span><span class="doux">${e(new Date(x.le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }))}</span></summary>
         ${x.histo.length ? histoDuo(x.histo, nomLui) : '<p class="doux">Pas d’historique détaillé pour cette partie.</p>'}</details>`).join('')}</details>` : '';
 }
