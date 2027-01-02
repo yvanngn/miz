@@ -252,7 +252,7 @@ async function vueRpg() {
     <div class="rpg-hud"><div id="hudP"></div><div class="rpg-icones"><button data-pan="histoire" title="L’histoire">📖</button><button data-pan="sac" title="Inventaire">🎒</button><button data-pan="carte" title="Carte">🗺️</button><button data-pan="des" title="Journal des dés">📜</button></div><div id="hudD"></div></div>
     <div id="jeu"></div><div id="etat" class="rpg-etat"></div><div id="aide" class="rpg-aide"></div><div id="barre" class="rpg-barre"></div><div id="panneau" class="rpg-panneau" hidden></div></div>`;
   brancherRetour();
-  const jeu = creerJeu($('#jeu'), { viser: i => { if (S.rpgBesoin !== 'ennemi') return; S.rpgCible = i; jeu.J.cibleVisee = i; barreActions(); }, sol: () => {} });
+  const jeu = creerJeu($('#jeu'), { viser: i => { if (S.rpgBesoin !== 'ennemi') return; S.rpgCible = i; jeu.J.cibleVisee = i; barreActions(); }, sol: () => {}, point: id => fouiller(id) });
   const J = jeu.J, vuKey = k => 'bulle_rpg_vu_' + k, dejaVu = k => { try { return !!localStorage.getItem(vuKey(k)); } catch { return true; } }, marquer = k => { try { localStorage.setItem(vuKey(k), '1'); } catch {} };
   let R = r, occupe = false;
   const hud = () => { for (const [id, k] of [['#hudP', 'paladin'], ['#hudD', 'druide']]) { const h = R.heros[k], pv = R.a.combat ? R.a.combat.pv[k] : h.pvMax;
@@ -263,8 +263,8 @@ async function vueRpg() {
   function resumeTour(l) {
     const out = [];
     for (const x of l) {
-      if (x.t === 'jet' && (x.qui === 'paladin' || x.qui === 'druide')) out.push(`${x.qui === moi ? '🫵' : '💬'} <b>${nomDe(x.qui)}</b> : ${e(x.action)} ${x.sort ? '✨' : x.ok ? `→ ${cibleTxt(x.cible)}${x.dg ? ` <span class="dg">−${x.dg}</span>` : ' ✔'}` : '→ raté'}`);
-      else if (x.t === 'soin') out.push(`${x.qui === moi ? '🫵' : '💬'} <b>${nomDe(x.qui)}</b> : Soin → ${cibleTxt(x.cible)} <span class="sn">+${x.gain ?? 0}</span>`);
+      if (x.t === 'jet' && (x.qui === 'paladin' || x.qui === 'druide')) out.push(`${x.combo ? '🤝' : x.qui === moi ? '🫵' : '💬'} <b>${x.combo ? 'Vous deux' : nomDe(x.qui)}</b> : ${e(x.action)} ${x.sort ? '✨' : x.ok ? `→ ${cibleTxt(x.cible)}${x.dg ? ` <span class="dg">−${x.dg}</span>` : ' ✔'}` : '→ raté'}`);
+      else if (x.t === 'soin') out.push(`${x.qui === moi ? '🫵' : '💬'} <b>${nomDe(x.qui)}</b> : ${x.objet === 'potion' ? 'Potion' : x.objet === 'herbes' ? 'Herbes' : 'Soin'} → ${cibleTxt(x.cible)} <span class="sn">+${x.gain ?? 0}</span>`);
       else if (x.t === 'info' && (x.qui === 'paladin' || x.qui === 'druide')) out.push(`${x.qui === moi ? '🫵' : '💬'} <b>${nomDe(x.qui)}</b> ${e(x.txt)}`);
     }
     const ennemis = l.filter(x => x.t === 'jet' && /^e\d/.test(x.qui)), touches = ennemis.filter(x => x.ok && x.dg);
@@ -272,17 +272,23 @@ async function vueRpg() {
     const fin = l.find(x => x.t === 'fin'); if (fin) out.push(`🏆 ${e(fin.txt)}`);
     return out;
   }
+  function resumeNuit(l) { return l.map(x => x.t === 'conf' ? `🤝 Confiance ${x.n > 0 ? '+' : ''}${x.n}` : x.t === 'vote' ? `🔥 ${e(x.q)} → <b>${e(x.choix)}</b>${x.accord ? ' (d’accord !)' : ' (le dé a tranché)'}` : x.t === 'jet' ? `${x.qui === moi ? '🫵' : '💬'} <b>${nomDe(x.qui)}</b> 🎲 ${x.de} : ${e(x.txt)}` : `${x.qui === moi ? '🫵' : '💬'} <b>${nomDe(x.qui)}</b> ${e(x.txt)}`); }
   function etat() {
     const a = R.a, c = a.combat, dernierTour = [...(a.log || [])].reverse().find(x => x.t === 'tour');
-    const ch = R.chapitre?.titre || (R.histoire || []).slice(-1)[0]?.titre || '';
+    const ch = !c && R.fouille ? 'Après l’embuscade' : !c && R.camp ? '🔥 Le camp' : R.chapitre?.titre || (R.histoire || []).slice(-1)[0]?.titre || '';
     let faire;
     if (R.suite && !c) faire = '📖 Fin des chapitres écrits : à suivre…';
     else if (!c) faire = a.fin === 'defaite' ? '⚔️ Vous êtes tombés : retentez le combat.' : R.lieu === 'duel' ? '⚔️ Le duel vous attend.' : '⚔️ Le combat peut commencer.';
     else if (R.choisi) faire = `⏳ Ton action est choisie. ${nomLui} doit choisir la sienne : les dés seront lancés à ce moment-là.`;
     else faire = `👉 <b>À toi de jouer</b> : choisis ton action${c.choix?.[lui] ? ` (${nomLui} a déjà choisi la sienne, en secret)` : ''}.`;
+    if (!c && R.fouille) { const n = R.fouille.restantes[moi]; faire = n ? `🔍 <b>Fouillez l’embuscade</b> : touche les étincelles. Il te reste ${n} fouille${n > 1 ? 's' : ''}.` : `🔍 Tu as fini de fouiller.${R.fouille.restantes[lui] ? ` ${nomLui} peut encore fouiller.` : ''} Reprenez la route quand vous voulez.`; }
+    if (!c && R.camp) faire = R.camp.faiteAujourdhui ? `🌙 La nuit est passée. Revenez demain soir pour une nouvelle veillée.` : R.camp.moiChoisi ? `⏳ Ta soirée est choisie. On attend ${nomLui}…` : `🔥 <b>Veillée au camp</b> (nuit ${R.camp.nuit + 1}) : choisis ce que tu fais ce soir${R.camp.luiChoisi ? ` (${nomLui} a déjà choisi)` : ''}.`;
     const vivants = c ? c.ennemis.filter(x => x.pv > 0).length : 0;
     $('#etat').innerHTML = `<div class="ligne entre"><b>${e(ch)}</b><span class="doux">${c ? (c.duel ? `Duel · tour ${c.tour}` : `Tour ${c.tour} · ${vivants}/${c.ennemis.length} brigands debout`) : ''}</span></div>
       <p class="faire">${faire}</p>
+      <div class="confiance" title="Confiance entre vos personnages"><span>🤝 Confiance</span>${barre(R.confiance, 100, 'xp conf')}<span class="doux">${R.confiance}/100${R.confiance >= R.seuilCombinee ? ' · attaque combinée débloquée' : ` · attaque combinée à ${R.seuilCombinee}`}</span></div>
+      ${!c && R.fouille ? `<ul class="fouilles">${Object.entries(R.fouille.faits).map(([k, f]) => `<li>${f.ok ? '✅' : '❌'} ${e(R.fouille.lieux[k].nom)} · ${f.par === moi ? 'toi' : nomLui}</li>`).join('')}</ul>` : ''}
+      ${!c && R.camp?.journal?.length ? `<details><summary>Dernière nuit (${R.camp.journal[0].nuit})</summary><ul>${resumeNuit(R.camp.journal[0].lignes).map(x => `<li>${x}</li>`).join('')}</ul></details>` : ''}
       ${dernierTour && (c || a.fin) ? `<details ${S.rpgResume ? 'open' : ''}><summary>Dernier tour (${dernierTour.n})${dernierTour.a ? ' · ' + e(new Date(dernierTour.a).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' })) : ''}</summary><ul>${resumeTour(dernierTour.lignes).map(x => `<li>${x}</li>`).join('')}</ul></details>` : ''}`;
     $('#etat details')?.addEventListener('toggle', ev => { S.rpgResume = ev.target.open; });
   }
@@ -299,12 +305,31 @@ async function vueRpg() {
     else if (lieu === 'camp') { P.x = P.vx = 100; P.y = 152; P.attache = true; D.x = D.vx = 236; D.y = 154; D.dir = -1; J.ennemis = []; }
     else if (c || dejaVu('avant' + a.chapitre)) { P.x = P.vx = 172; P.y = 142; D.x = D.vx = 146; D.y = 148; P.dir = D.dir = 1; }
     else if (!J.enMarche) { P.x = P.vx = -12; P.y = 142; D.x = D.vx = -34; D.y = 148; }
-    if (R.suite && !c) J.titre = 'À suivre…';
+    if (R.suite && !c && !R.camp) J.titre = 'À suivre…';
     if (a.fin === 'defaite' && !c) J.titre = 'Vous êtes tombés…';
   }
   function barreActions() {
     etat();
     const a = R.a, c = a.combat, b = $('#barre');
+    J.points = !c && R.fouille ? Object.entries(R.fouille.lieux).map(([id, x]) => ({ id, x: x.pos[0], y: x.pos[1], fait: !!R.fouille.faits[id]?.ok })) : [];
+    if (!c && R.fouille) { b.innerHTML = '<button class="plein" id="continuer">➜ Reprendre la route</button>'; aide(R.fouille.restantes[moi] ? '👆 Touche une étincelle pour fouiller' : '');
+      $('#continuer').onclick = ev => { if (!ev.target.dataset.ok && R.fouille.restantes[moi] + R.fouille.restantes[lui] > 0) { ev.target.dataset.ok = 1; ev.target.textContent = 'Il reste des fouilles : sûr ? Appuie encore'; return; }
+        essai(async () => { R = await api('rpg_continuer'); placer(); hud(); barreActions(); if (R.lieu === 'duel' && R.chapitre && !dejaVu('avant' + R.a.chapitre)) { occupe = true; await jeu.dialogue(R.chapitre.avant); marquer('avant' + R.a.chapitre); occupe = false; barreActions(); } }); };
+      return; }
+    if (!c && R.camp) {
+      if (R.camp.faiteAujourdhui || R.camp.moiChoisi) { b.innerHTML = ''; aide(''); return; }
+      const qf = R.camp.question;
+      b.innerHTML = `<div class="etiquette">Ce soir, tu…</div><div class="rpg-acts">${Object.entries(R.camp.activites).map(([k, x]) => `<button class="${S.rpgCamp === k ? 'actif' : ''}" data-camp="${k}" title="${e(x.aide)}"><span>${x.nom.split(' ')[0]}</span><small>${e(x.nom.split(' ').slice(1).join(' '))}</small></button>`).join('')}</div>
+        <div class="etiquette">🔥 ${e(qf.q)}</div><div class="votes">${qf.o.map((o, i) => `<button class="contour ${S.rpgVote === i ? 'actif' : ''}" data-vote="${i}">${e(o)}</button>`).join('')}</div>
+        <p class="doux" style="font-size:12px;margin:0">Vote en secret : si vous répondez pareil, la confiance monte.</p>
+        <button class="plein" id="nuit" ${S.rpgCamp && S.rpgVote != null ? '' : 'disabled'}>🌙 Passer la soirée</button>`;
+      aide(S.rpgCamp ? R.camp.activites[S.rpgCamp].aide : 'Choisis ton activité et ta réponse');
+      $$('[data-camp]').forEach(x => x.onclick = () => { S.rpgCamp = x.dataset.camp; barreActions(); });
+      $$('[data-vote]').forEach(x => x.onclick = () => { S.rpgVote = +x.dataset.vote; barreActions(); });
+      $('#nuit').onclick = () => essai(async () => { occupe = true; b.innerHTML = ''; const x = await api('rpg_camp', { activite: S.rpgCamp, vote: S.rpgVote }); S.rpgCamp = S.rpgVote = null;
+        R = x; if (x.lignes) await jouerNuit(x.lignes); occupe = false; placer(); hud(); barreActions(); });
+      return;
+    }
     if (!c) {
       if (R.suite) { b.innerHTML = ''; aide('La suite de l’histoire n’est pas encore écrite.'); return; }
       const pret = R.lieu === 'duel' ? dejaVu('avant' + a.chapitre) : dejaVu('avant' + a.chapitre);
@@ -318,11 +343,13 @@ async function vueRpg() {
     const acts = R.actions[moi], act = S.rpgAction && acts[S.rpgAction];
     S.rpgBesoin = act?.cible || null;
     b.innerHTML = `<div class="rpg-acts">${Object.entries(acts).map(([k, x]) => `<button class="${S.rpgAction === k ? 'actif' : ''} ${k === 'lune' ? 'sort' : ''}" data-act="${k}" title="${e(x.aide)}"><span>${x.nom.split(' ')[0]}</span><small>${e(x.nom.split(' ').slice(1).join(' '))}</small></button>`).join('')}</div>
+      ${act?.cible === 'objet' ? `<div class="ligne" style="gap:6px;flex-wrap:wrap">${act.objets.map(o => ['paladin', 'druide'].map(h => `<button class="contour ${S.rpgCible === o.id + ':' + h ? 'actif' : ''}" data-obj="${o.id}:${h}"><img src="${imageObjet(o.id, 2)}" alt="" style="width:20px;height:20px;image-rendering:pixelated;vertical-align:middle"> ${e(o.nom)} ×${o.n} → ${h === moi ? 'moi' : nomLui}</button>`).join('')).join('')}</div>` : ''}
       ${act?.cible === 'heros' ? `<div class="ligne" style="gap:6px"><button class="contour ${S.rpgCible === 'paladin' ? 'actif' : ''}" data-soin="paladin">🛡️ Paladin</button><button class="contour ${S.rpgCible === 'druide' ? 'actif' : ''}" data-soin="druide">🌿 Moi</button></div>` : ''}
       <button class="plein" id="lancer" ${act && (!act.cible || S.rpgCible != null) ? '' : 'disabled'}>🎲 Lancer les dés</button>`;
-    aide(!act ? 'Choisis ton action' : act.cible === 'ennemi' && S.rpgCible == null ? '👆 Touche le brigand à viser' : act.aide);
+    aide(!act ? 'Choisis ton action' : act.cible === 'ennemi' && S.rpgCible == null ? '👆 Touche le brigand à viser' : act.cible === 'objet' && S.rpgCible == null ? 'Choisis l’objet et pour qui' : act.aide);
     $$('[data-act]').forEach(x => x.onclick = () => { S.rpgAction = x.dataset.act; S.rpgCible = null; J.cibleVisee = null; barreActions(); });
     $$('[data-soin]').forEach(x => x.onclick = () => { S.rpgCible = x.dataset.soin; barreActions(); });
+    $$('[data-obj]').forEach(x => x.onclick = () => { S.rpgCible = x.dataset.obj; barreActions(); });
     $('#lancer').onclick = () => envoyer(S.rpgAction, S.rpgCible);
   }
   const envoyer = (action, cible) => essai(async () => { occupe = true; $('#barre').innerHTML = ''; const x = await api('rpg_agir', { action, cible }); S.rpgAction = S.rpgCible = null; J.cibleVisee = null;
@@ -339,6 +366,21 @@ async function vueRpg() {
       for (const l of lignes) { if (l[0] === 'recit') await jeu.fondu(() => { J.lieu = 'camp'; J.heros.paladin.dort = false; Object.assign(J.heros.paladin, { x: 100, vx: 100, y: 152, attache: true }); Object.assign(J.heros.druide, { x: 236, vx: 236, y: 154, dir: -1 }); }); await jeu.dialogue([l]); }
       marquer(k); placer(); barreActions();
     }
+  }
+  async function fouiller(id) {
+    if (occupe || !R.fouille) return; if (!(R.fouille.restantes[moi] > 0)) return toast('Tu n’as plus de fouille');
+    const l = R.fouille.lieux[id]; occupe = true; aide('');
+    const x = await api('rpg_fouiller', { lieu: id }).catch(err => { toast(err.message); return null; }); if (!x) { occupe = false; return; }
+    const r = x.resultat, [px, py] = l.pos;
+    if (r.epreuve) await jeu.dialogue([['recit', r.epreuve]]);
+    if (r.jet) { await jeu.jet(px, py - 6, r.jet.de); jeu.gain(px, py - 24, r.jet.total >= r.jet.seuil ? 'ok!' : r.jet.total + '', r.jet.ok ? '#8fe08a' : '#ff6a5a'); await jeu.pause(600); }
+    if (r.ok && r.gain.or) jeu.gain(px, py - 20, '+' + r.gain.or); else if (r.ok && (r.gain.herbes || r.gain.potion)) jeu.gain(px, py - 20, '+' + (r.gain.herbes || r.gain.potion), '#8fe08a');
+    await jeu.dialogue([['recit', `${r.nom} : ${r.txt}`]]);
+    R = x; occupe = false; placer(); hud(); barreActions();
+  }
+  async function jouerNuit(lignes) {
+    await jeu.fondu(() => { J.titre = 'La nuit passe…'; }); await jeu.pause(900); J.titre = null;
+    const txt = resumeNuit(lignes).map(h => h.replace(/<[^>]+>/g, '')); await jeu.dialogue(txt.map(t => ['recit', t]));
   }
   async function avancer() {
     const a = R.a;

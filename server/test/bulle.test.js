@@ -234,13 +234,22 @@ test('la Chronique : un tour se joue quand les deux ont choisi, dés et progress
   const a = lancerCombat(nouvelleAventure()); let n = 0;
   while (a.combat && n++ < 20) { a.combat.choix = { paladin: { action: 'frapper', cible: 0 }, druide: { action: 'ours', cible: 1 } }; resoudre(a, () => .99); }
   assert.equal(a.fin, 'victoire'); assert.equal(a.chapitre, 1); assert.equal(a.heros.paladin.xp, 60);
-  assert.equal(a.inv.paladin.calice, 1); assert.equal(a.or, 21);
+  assert.equal(a.inv.paladin.calice, 1); assert.ok(a.fouille);
+  // fouille : bourses (21 or), chêne avec épreuve, refus si déjà fouillé ou plus de fouilles
+  const { fouiller, nuitAuCamp } = await import('../rpg.js');
+  assert.equal(fouiller(a, 'paladin', 'bourses', () => .5).ok, true); assert.equal(a.or, 21);
+  assert.ok(fouiller(a, 'druide', 'bourses', () => .5).refus);
+  assert.equal(fouiller(a, 'paladin', 'pont', () => 0).ok, false); assert.ok(fouiller(a, 'paladin', 'fosse', () => .5).refus);
+  assert.equal(fouiller(a, 'druide', 'pont', () => .99).ok, true); assert.equal(a.inv.druide.potion, 1); a.fouille = null;
+  // nuit au camp : parler + écouter, même réponse → confiance
+  a.camp = { nuit: 0, choix: { paladin: 'parler', druide: 'potion' }, vote: { paladin: 1, druide: 1 } }; const c0 = a.confiance, h0 = a.inv.druide.herbes;
+  nuitAuCamp(a, () => .5); assert.equal(a.inv.druide.herbes, h0 - 2); assert.equal(a.confiance, c0 + 3 + 5); assert.equal(a.camp.nuit, 1);
   // chapitre 2 : duel, la druide gagne avec son sort, qui se recharge ensuite
   const { actionsPour } = await import('../rpg.js'); lancerCombat(a); assert.ok(a.combat.duel);
   assert.ok(actionsPour(a, 'druide').lune); assert.ok(!actionsPour(a, 'paladin').lune);
   a.combat.choix = { paladin: { action: 'frapper' }, druide: { action: 'ours' } }; resoudre(a, () => .99); assert.ok(a.combat.pv.druide >= 1);
   a.combat.choix = { paladin: { action: 'frapper' }, druide: { action: 'lune' } }; resoudre(a, () => .5);
-  assert.equal(a.fin, 'duel'); assert.equal(a.chapitre, 2); assert.equal(a.recharge.lune, 2); assert.equal(a.combat, null);
+  assert.equal(a.fin, 'duel'); assert.equal(a.chapitre, 2); assert.ok(a.camp); assert.equal(a.recharge.lune, 2); assert.equal(a.combat, null);
   // dés toujours à 1 côté héros, 20 côté ennemis : défaite possible, et personne ne soigne à terre
   const b = lancerCombat(nouvelleAventure()); n = 0;
   while (b.combat && n++ < 40) { b.combat.choix = { paladin: { action: 'bouclier' }, druide: { action: 'racines', cible: 0 } }; resoudre(b, () => 0); }

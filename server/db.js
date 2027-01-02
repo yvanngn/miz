@@ -457,9 +457,13 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       a.inv ||= JSON.parse(JSON.stringify(RPG.INVENTAIRE)); a.or ??= 0;
       if (a.inv.paladin?.recipient) { a.inv.paladin.calice = a.inv.paladin.recipient; delete a.inv.paladin.recipient; }
       const dernierFini = RPG.CHAPITRES[(a.fini || []).slice(-1)[0]];
-      return { role, a, chapitre: ch ? { titre: ch.titre, recit: ch.recit, avant: ch.avant, ennemis: ch.ennemis.map(x => x.nom) } : null, suite: !ch, apres: dernierFini?.apres || null,
+      return { role, a, chapitre: ch ? { titre: ch.titre, recit: ch.recit, avant: ch.avant, ennemis: (ch.ennemis || []).map(x => x.nom) } : null, suite: !ch, apres: dernierFini?.apres || null,
         histoire: RPG.CHAPITRES.map((x, i) => ({ titre: x.titre, recit: x.recit, resume: x.resume, fait: (a.fini || []).includes(i), actuel: i === a.chapitre })).filter(x => x.fait || x.actuel), nomsObjets: RPG.NOMS_OBJETS,
-        actions: { [role]: RPG.actionsPour(a, role) }, lieu: a.combat ? (a.combat.duel ? 'duel' : 'embuscade') : ch ? ch.lieu : dernierFini?.lieuApres || 'camp', recharge: a.recharge || {}, heros: Object.fromEntries(['paladin', 'druide'].map(k => [k, { ...RPG.HEROS[k], ...RPG.statsHeros(k, a.heros[k]), ...a.heros[k], xpNiveau: RPG.XP_NIVEAU(a.heros[k].niveau) }])),
+        actions: { [role]: RPG.actionsPour(a, role) }, lieu: a.combat ? (a.combat.duel ? 'duel' : 'embuscade') : a.fouille ? 'embuscade' : ch ? ch.lieu : dernierFini?.lieuApres || 'camp', recharge: a.recharge || {}, heros: Object.fromEntries(['paladin', 'druide'].map(k => [k, { ...RPG.HEROS[k], ...RPG.statsHeros(k, a.heros[k]), ...a.heros[k], xpNiveau: RPG.XP_NIVEAU(a.heros[k].niveau) }])),
+        confiance: a.confiance ?? 10, seuilCombinee: RPG.SEUIL_COMBINEE,
+        fouille: a.fouille && !a.combat ? { restantes: a.fouille.restantes, faits: a.fouille.faits, lieux: Object.fromEntries(Object.entries(RPG.FOUILLE).map(([k, x]) => [k, { nom: x.nom, pos: x.pos, epreuve: x.epreuve?.txt || null }])) } : null,
+        camp: a.camp && !a.combat && !a.fouille ? { nuit: a.camp.nuit, moiChoisi: !!a.camp.choix?.[role], luiChoisi: !!a.camp.choix?.[role === 'paladin' ? 'druide' : 'paladin'], faiteAujourdhui: a.camp.jour === today(),
+          activites: RPG.ACTIVITES[role], question: RPG.QUESTIONS_FEU[a.camp.nuit % RPG.QUESTIONS_FEU.length], journal: a.camp.journal || [] } : null,
         choisi: !!a.combat?.choix?.[role], attendLautre: !!a.combat && !!a.combat.choix?.[role] && !a.combat.choix?.[role === 'paladin' ? 'druide' : 'paladin'] };
     },
     async rpgCommencer(moi) {
@@ -470,6 +474,32 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       await q('update bulle_rpg set etat = $2, dernier = $3, updated_at = now() where couple_id = $1', [moi.couple_id, JSON.stringify(a), moi.id]);
       await prevenir(moi, 'jeux', '⚔️ Embuscade !', `${moi.nom} a engagé le combat dans la Chronique. À toi de jouer !`, 'jeux');
       return this.rpgEtat(moi);
+    },
+    async rpgFouiller(moi, { lieu }) {
+      const r = await this.rpgEtat(moi), a = r.a; if (!a.fouille || a.combat) throw new Refus('Rien à fouiller maintenant');
+      const res = RPG.fouiller(a, r.role, lieu, Math.random); if (res.refus) throw new Refus(res.refus);
+      a.log = [...(a.log || []), { t: 'fouille', role: r.role, ...res, a: new Date(now()).toISOString() }].slice(-60);
+      await q('update bulle_rpg set etat = $2, dernier = $3, updated_at = now() where couple_id = $1', [moi.couple_id, JSON.stringify(a), moi.id]);
+      return { ...(await this.rpgEtat(moi)), resultat: res };
+    },
+    async rpgContinuer(moi) {
+      const r = await this.rpgEtat(moi), a = r.a; if (!a.fouille) return r;
+      a.fouille = null; await q('update bulle_rpg set etat = $2, dernier = $3, updated_at = now() where couple_id = $1', [moi.couple_id, JSON.stringify(a), moi.id]);
+      await prevenir(moi, 'jeux', '⚔️ On reprend la route', `${moi.nom} a fini de fouiller l’embuscade.`, 'jeux');
+      return this.rpgEtat(moi);
+    },
+    async rpgCamp(moi, { activite, vote }) {
+      const r = await this.rpgEtat(moi), a = r.a, c = a.camp, role = r.role; if (!c || a.combat || a.fouille) throw new Refus('Pas de camp ce soir');
+      if (c.jour === today()) throw new Refus('Vous avez déjà passé la nuit aujourd’hui : revenez demain soir.');
+      if (!RPG.ACTIVITES[role][activite]) throw new Refus('Activité inconnue');
+      const qf = RPG.QUESTIONS_FEU[c.nuit % RPG.QUESTIONS_FEU.length], v = parseInt(vote, 10); if (!(v >= 0 && v < qf.o.length)) throw new Refus('Choisis une réponse');
+      c.choix = { ...(c.choix || {}), [role]: activite }; c.vote = { ...(c.vote || {}), [role]: v };
+      let lignes = null;
+      if (c.choix.paladin && c.choix.druide) { lignes = RPG.nuitAuCamp(a, Math.random); c.jour = today();
+        await prevenir(moi, 'jeux', '🔥 La nuit au camp est passée', 'Découvre ce qui s’est passé autour du feu.', 'jeux'); }
+      else await prevenir(moi, 'jeux', `🔥 ${moi.nom} a choisi sa soirée au camp`, 'Choisis la tienne pour faire passer la nuit.', 'jeux');
+      await q('update bulle_rpg set etat = $2, dernier = $3, updated_at = now() where couple_id = $1', [moi.couple_id, JSON.stringify(a), moi.id]);
+      return { ...(await this.rpgEtat(moi)), lignes };
     },
     async rpgAgir(moi, { action, cible }) {
       const r = await this.rpgEtat(moi), a = r.a, role = r.role, c = a.combat;

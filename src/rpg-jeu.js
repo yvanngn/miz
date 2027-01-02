@@ -13,7 +13,7 @@ export function creerJeu(racine, rappels) {
   const J = {
     lieu: 'embuscade', defil: 0, defile: false,
     heros: { paladin: { x: 40, y: 144, vx: 40, pv: 1, pvMax: 1, dir: 1 }, druide: { x: 14, y: 146, vx: 14, pv: 1, pvMax: 1, dir: 1 } },
-    ennemis: [], effets: [], t: 0, cibleVisee: null, titre: null, montrerPv: false, cachesVisibles: false,
+    ennemis: [], points: [], effets: [], t: 0, cibleVisee: null, titre: null, montrerPv: false, cachesVisibles: false,
   };
   let raf = 0, dernier = performance.now();
   const boucle = now => {
@@ -52,6 +52,10 @@ export function creerJeu(racine, rappels) {
       } });
     }
     objets.sort((a, b) => a.y - b.y).forEach(o => o.f());
+    // points de fouille : étincelles qui scintillent
+    for (const p of J.points) { if (p.fait) continue; const b = Math.floor(J.t / 180 + p.x) % 4;
+      ctx.fillStyle = '#fff6b0'; ctx.fillRect(p.x - 1, p.y - 1 - b, 3, 3); ctx.fillStyle = 'rgba(255,240,150,.5)'; ctx.fillRect(p.x - 4, p.y - b, 9, 1); ctx.fillRect(p.x, p.y - 4 - b, 1, 9);
+      ctx.fillStyle = '#ffe14d'; ctx.fillRect(p.x + 4, p.y - 6 + (b % 2), 1, 1); }
     // effets : dés, chiffres, éclats, lueur du sort
     for (const f of J.effets) {
       const p = f.age / f.vie;
@@ -113,8 +117,7 @@ export function creerJeu(racine, rappels) {
         else J.effets.push({ type: 'nombre', txt: l.de === 1 ? '1!' : '-0', x: cx - 6, y: cy + 10, coul: '#d8d0c4', age: 0, vie: 900 });
         await pause(560);
       } else {
-        J.effets.push({ type: 'de', faces: 6, x: x - 14, y, valeur: l.des[0], age: 0, vie: 1100 }, { type: 'de', faces: 6, x: x + 2, y, valeur: l.des[1], age: 0, vie: 1100 });
-        await pause(600); const [cx, cy] = ancre(l.cible || 'paladin');
+        if (!l.objet) { J.effets.push({ type: 'de', faces: 6, x: x - 14, y, valeur: l.des[0], age: 0, vie: 1100 }, { type: 'de', faces: 6, x: x + 2, y, valeur: l.des[1], age: 0, vie: 1100 }); await pause(600); } else await pause(250); const [cx, cy] = ancre(l.cible || 'paladin');
         J.effets.push({ type: 'nombre', txt: '+' + (l.gain ?? 0), x: cx - 6, y: cy + 10, coul: '#8fe08a', age: 0, vie: 1000 }, { type: 'eclat', x: cx, y: cy + 22, coul: '#8fe08a', age: 0, vie: 400 });
         const h = J.heros[l.cible || 'paladin']; if (h) h.pv = Math.min(h.pvMax, h.pv + (l.gain ?? 0));
         await pause(520);
@@ -124,6 +127,7 @@ export function creerJeu(racine, rappels) {
   function toucher(ev) {
     if (calque.classList.contains('actif')) return;
     const r = cv.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * W, y = (ev.clientY - r.top) / r.height * H;
+    const pt = J.points.findIndex(p => !p.fait && Math.abs(x - p.x) < 14 && Math.abs(y - p.y) < 14); if (pt >= 0) return rappels.point?.(J.points[pt].id);
     const i = J.ennemis.findIndex((e, k) => e.pv > 0 && (J.cachesVisibles || e.visible) && POS_ENNEMIS[k] && Math.abs(x - POS_ENNEMIS[k][0]) < 16 && y > POS_ENNEMIS[k][1] - 50 && y < POS_ENNEMIS[k][1] + 6);
     if (i >= 0) return rappels.viser?.(i);
     rappels.sol?.(x, y);
@@ -131,5 +135,7 @@ export function creerJeu(racine, rappels) {
   cv.addEventListener('click', toucher);
   raf = requestAnimationFrame(boucle);
   const garde = setInterval(() => { if (!document.body.contains(cv)) { cancelAnimationFrame(raf); clearInterval(garde); } }, 1000);
-  return { J, dialogue, bulle, rejouer, pause, fondu, W, H };
+  function jet(x, y, valeur) { J.effets.push({ type: 'de', x: x - 7, y, valeur, age: 0, vie: 1400 }); return pause(900); }
+  function gain(x, y, txt, coul = '#ffe14d') { J.effets.push({ type: 'nombre', txt, x: x - 6, y, coul, age: 0, vie: 1200 }, { type: 'eclat', x, y: y + 8, coul, age: 0, vie: 400 }); }
+  return { J, dialogue, bulle, rejouer, pause, fondu, jet, gain, W, H };
 }

@@ -10,11 +10,13 @@ export const ACTIONS = {
     frapper: { nom: '⚔️ Frapper', aide: 'd20 + 4 pour toucher, d8 + 3 dégâts', cible: 'ennemi' },
     bouclier: { nom: '🛡️ Protéger la druide', aide: 'Les coups qui la visent te frappent, à moitié', cible: null },
     provoquer: { nom: '📣 Provoquer', aide: 'Tous les ennemis t’attaquent ; +3 d’armure ce tour', cible: null },
+    objet: { nom: '🧪 Objet', aide: 'Boire ou donner une potion de soin (+10 PV)', cible: 'objet' },
   },
   druide: {
     soigner: { nom: '🌿 Soigner', aide: '2d6 + 2 points de vie', cible: 'heros' },
     racines: { nom: '🌱 Racines', aide: 'd20 ≥ 9 : l’ennemi est entravé 2 tours', cible: 'ennemi' },
     ours: { nom: '🐻 Forme d’ours', aide: 'd20 + 3 pour toucher, d10 + 2 dégâts', cible: 'ennemi' },
+    objet: { nom: '🧪 Objet', aide: 'Potion (+10 PV) ou herbes de soin (+5 PV)', cible: 'objet' },
   },
 };
 // Chapitres : le texte de l'histoire est celui de l'utilisateur ; sans suite écrite, « À suivre… ».
@@ -43,16 +45,16 @@ export const CHAPITRES = [{
     ['druide', 'Tu vois ? La voleuse vient de te sauver la vie.'],
     ['paladin', '… Merci. Mais ça ne change rien : tu viens avec moi au donjon.'],
     ['druide', 'Alors regarde au moins ce qu’il y a dans leurs bourses, avant de me juger.'],
-    ['paladin', 'Tes mains. Je te rattache.'],
-    ['druide', 'Je ne me laisserai pas brutaliser inutilement.'],
   ],
-  butin: { or: 21, objets: { dague: 1, arc: 1, potion: 1 } },  resume: 'Le paladin escorte la prêtresse jusqu’au donjon du seigneur, qui l’accuse d’avoir volé un calice en or. Elle affirme que c’est le seigneur qui le lui avait volé en pillant son village. Sur la route, quatre brigands leur tendent une embuscade : ils les battent ensemble.',
+  butin: { objets: { dague: 1, arc: 1 } }, fouille: true,  resume: 'Le paladin escorte la prêtresse jusqu’au donjon du seigneur, qui l’accuse d’avoir volé un calice en or. Elle affirme que c’est le seigneur qui le lui avait volé en pillant son village. Sur la route, quatre brigands leur tendent une embuscade : ils les battent ensemble.',
   xp: 60, lieu: 'embuscade',
 }, {
   titre: 'Chapitre 2 · Le duel',
   type: 'duel', lieu: 'duel', lieuApres: 'camp',
   recit: ['La prêtresse refuse de se laisser rattacher. Sur la route, au milieu des brigands vaincus, le paladin et elle se font face.'],
   avant: [
+    ['paladin', 'Tes mains. Je te rattache.'],
+    ['druide', 'Je ne me laisserai pas brutaliser inutilement.'],
     ['paladin', 'Ne m’oblige pas à te faire du mal.'],
     ['druide', 'Tu n’auras pas besoin de t’en donner la peine.'],
   ],
@@ -64,14 +66,18 @@ export const CHAPITRES = [{
     ['druide', 'Ta parole… J’ai un autre plan.'],
   ],
   resume: 'La prêtresse refuse d’être rattachée et affronte le paladin. Elle l’endort avec le Sommeil de la lune. Il se réveille attaché près d’un feu de camp, lui promet de la laisser partir si elle le libère… mais elle a un autre plan.',
-  xp: 40,
+  xp: 40, camp: true,
 }];
 // Sort spécial de la druide : gagne le duel d'un coup, puis se recharge pendant 2 chapitres
 export const SORT = { nom: '🌙 Sommeil de la lune', aide: 'Sort spécial : plonge l’adversaire dans un sommeil profond. Ne pourra pas servir avant un moment.' };
 export const XP_NIVEAU = n => 100 * n;   // XP pour passer du niveau n au suivant
 
+export const SEUIL_COMBINEE = 40;
+export const SOINS_OBJETS = { potion: 10, herbes: 5 };
 export function actionsPour(a, role) {
   const duel = a.combat?.duel, base = JSON.parse(JSON.stringify(ACTIONS[role]));
+  const objets = Object.keys(SOINS_OBJETS).filter(o => (a.inv?.[role]?.[o] || 0) > 0); if (!objets.length || duel) delete base.objet; else base.objet.objets = objets.map(o => ({ id: o, nom: NOMS_OBJETS[o], n: a.inv[role][o], soin: SOINS_OBJETS[o] }));
+  if (!duel && (a.confiance || 0) >= SEUIL_COMBINEE) base.ensemble = { nom: '🤝 Attaque combinée', aide: 'Si vous la choisissez tous les deux : d20 + 6, 2d8 + 4 dégâts sur le même ennemi', cible: 'ennemi' };
   if (duel) { for (const x of Object.values(base)) if (x.cible === 'ennemi') x.cible = null;
     if (role === 'paladin') { delete base.provoquer; base.bouclier.nom = '🛡️ Se protéger'; base.bouclier.aide = 'Moitié des dégâts ce tour'; }
     if (role === 'druide') { delete base.racines; if (!(a.recharge?.lune > 0)) base.lune = { ...SORT, cible: null }; base.soigner.cible = null; } }
@@ -82,7 +88,7 @@ export const de = (rnd, f) => 1 + Math.floor(rnd() * f);
 export const INVENTAIRE = { paladin: { epee: 1, bouclier: 1, potion: 2, calice: 1 }, druide: { baton: 1, herbes: 3 } };
 export const NOMS_OBJETS = { epee: 'Épée', bouclier: 'Bouclier', potion: 'Potion de soin', calice: 'Calice en or orné de bijoux', baton: 'Bâton de druide', herbes: 'Herbes de soin', dague: 'Dague', arc: 'Arc', bourse: 'Bourse' };
 export function nouvelleAventure() {
-  return { inv: JSON.parse(JSON.stringify(INVENTAIRE)), or: 0, chapitre: 0, heros: { paladin: { niveau: 1, xp: 0 }, druide: { niveau: 1, xp: 0 } }, combat: null, tour: 0, log: [], fin: null };
+  return { confiance: 10, inv: JSON.parse(JSON.stringify(INVENTAIRE)), or: 0, chapitre: 0, heros: { paladin: { niveau: 1, xp: 0 }, druide: { niveau: 1, xp: 0 } }, combat: null, tour: 0, log: [], fin: null };
 }
 export const statsHeros = (role, h) => { const b = HEROS[role], n = h.niveau - 1; return { pvMax: b.pv + 4 * n, armure: b.armure + Math.floor(n / 2), attaque: b.attaque + Math.floor(n / 2), degats: [b.degats[0], b.degats[1] + n] }; };
 
@@ -103,8 +109,10 @@ export function resoudre(a, rnd) { return a.combat?.duel ? resoudreDuel(a, rnd) 
 function finChapitre(a, L, txt) {
   const ch = CHAPITRES[a.chapitre]; L.push({ t: 'fin', txt: `${txt} +${ch.xp} XP chacun.` });
   for (const r of ['paladin', 'druide']) { const h = a.heros[r]; h.xp += ch.xp; while (h.xp >= XP_NIVEAU(h.niveau)) { h.xp -= XP_NIVEAU(h.niveau); h.niveau++; L.push({ t: 'fin', txt: `${HEROS[r].nom} passe niveau ${h.niveau} !` }); } }
-  if (ch.butin) { a.or = (a.or || 0) + ch.butin.or; a.inv ||= JSON.parse(JSON.stringify(INVENTAIRE)); for (const [k, n] of Object.entries(ch.butin.objets)) a.inv.paladin[k] = (a.inv.paladin[k] || 0) + n;
-    L.push({ t: 'fin', txt: `Butin : ${ch.butin.or} pièces d’or, ${Object.keys(ch.butin.objets).map(k => NOMS_OBJETS[k].toLowerCase()).join(', ')}.` }); }
+  if (ch.fouille) a.fouille = { restantes: { paladin: 2, druide: 2 }, faits: {} };
+  if (ch.camp) a.camp = { nuit: 0, choix: {}, dernier: null, journal: [] };
+  if (ch.butin) { a.or = (a.or || 0) + (ch.butin.or || 0); a.inv ||= JSON.parse(JSON.stringify(INVENTAIRE)); for (const [k, n] of Object.entries(ch.butin.objets)) a.inv.paladin[k] = (a.inv.paladin[k] || 0) + n;
+    L.push({ t: 'fin', txt: `Butin : ${Object.keys(ch.butin.objets).map(k => NOMS_OBJETS[k].toLowerCase()).join(', ')}.` }); }
   if (a.recharge) for (const k of Object.keys(a.recharge)) if (a.recharge[k] > 0 && ch.type !== 'duel') a.recharge[k]--;
   a.fini = [...(a.fini || []), a.chapitre]; a.chapitre++; a.combat = null;
 }
@@ -138,13 +146,28 @@ function resoudreCombat(a, rnd) {
       L.push({ t: 'jet', qui, cible: 'e' + cible.id, dg, action: nomAction, de: d, total: tot, seuil: cible.armure, ok: true, crit: d === 20, txt: `touche ${cible.nom} : −${dg} PV${cible.pv ? '' : ' · vaincu !'}` });
     } else L.push({ t: 'jet', qui, cible: 'e' + cible.id, action: nomAction, de: d, total: tot, seuil: cible.armure, ok: false, txt: d === 1 ? 'échec critique !' : `rate ${cible.nom}` });
   };
+  // objets (chacun boit ou donne, avant d'agir)
+  for (const r of ['paladin', 'druide']) { const ch = c.choix[r]; if (ch.action !== 'objet' || c.pv[r] <= 0) continue;
+    const [o, cible] = String(ch.cible || '').split(':'), soin = SOINS_OBJETS[o];
+    if (!soin || !(a.inv?.[r]?.[o] > 0)) { L.push({ t: 'info', qui: r, txt: 'fouille son sac… sans rien trouver' }); continue; }
+    const qui = cible === 'druide' || cible === 'paladin' ? cible : r, avant = c.pv[qui]; a.inv[r][o]--; c.pv[qui] = Math.min(P[qui].pvMax, Math.max(c.pv[qui], 0) + soin);
+    L.push({ t: 'soin', qui: r, cible: qui, gain: c.pv[qui] - avant, des: [soin, 0], objet: o, txt: `${o === 'potion' ? 'une potion' : 'des herbes'} pour ${qui === r ? 'soi' : qui === 'druide' ? 'la prêtresse' : 'le paladin'} : +${c.pv[qui] - avant} PV` }); }
+  // attaque combinée : les deux l'ont choisie
+  const combinee = chP.action === 'ensemble' && chD.action === 'ensemble' && c.pv.paladin > 0 && c.pv.druide > 0;
+  if (combinee) { const cible = cibleEnnemi(chP.cible), d = de(rnd, 20), tot = d + 6;
+    if (d !== 1 && (d === 20 || tot >= cible.armure)) { const dg = (d === 20 ? 2 : 1) * (de(rnd, 8) + de(rnd, 8) + 4); cible.pv = Math.max(0, cible.pv - dg);
+      L.push({ t: 'jet', qui: 'paladin', cible: 'e' + cible.id, dg, combo: true, action: 'Attaque combinée', de: d, total: tot, seuil: cible.armure, ok: true, crit: d === 20, txt: `frappent ensemble ${cible.nom} : −${dg} PV${cible.pv ? '' : ' · vaincu !'}` }); }
+    else L.push({ t: 'jet', qui: 'paladin', cible: 'e' + cible.id, combo: true, action: 'Attaque combinée', de: d, total: tot, seuil: cible.armure, ok: false, txt: `ratent ${cible.nom} ensemble` }); }
+  const seulP = chP.action === 'ensemble' && !combinee ? { action: 'frapper', cible: chP.cible } : chP, seulD = chD.action === 'ensemble' && !combinee ? { action: 'ours', cible: chD.cible } : chD;
   // héros
-  if (c.pv.paladin <= 0) L.push({ t: 'info', qui: 'paladin', txt: 'est à terre' });
-  else if (chP.action === 'frapper') attaque('paladin', P.paladin.attaque, P.paladin.degats, cibleEnnemi(chP.cible), 'Frapper');
+  if (combinee || chP.action === 'objet') { /* déjà joué */ }
+  else if (c.pv.paladin <= 0) L.push({ t: 'info', qui: 'paladin', txt: 'est à terre' });
+  else if (seulP.action === 'frapper') attaque('paladin', P.paladin.attaque, P.paladin.degats, cibleEnnemi(seulP.cible), 'Frapper');
   else L.push({ t: 'info', qui: 'paladin', txt: chP.action === 'bouclier' ? 'lève son bouclier devant la druide' : 'provoque les brigands' });
-  if (c.pv.druide <= 0) L.push({ t: 'info', qui: 'druide', txt: 'est à terre' });
+  if (combinee || chD.action === 'objet') { /* déjà joué */ }
+  else if (c.pv.druide <= 0) L.push({ t: 'info', qui: 'druide', txt: 'est à terre' });
   else if (vivants().length) {
-    if (chD.action === 'ours') attaque('druide', P.druide.attaque + 1, [10, 2 + (a.heros.druide.niveau - 1)], cibleEnnemi(chD.cible), 'Forme d’ours');
+    if (seulD.action === 'ours') attaque('druide', P.druide.attaque + 1, [10, 2 + (a.heros.druide.niveau - 1)], cibleEnnemi(seulD.cible), 'Forme d’ours');
     else if (chD.action === 'racines') { const e = cibleEnnemi(chD.cible), d = de(rnd, 20); if (d >= 9) e.entrave = 2;
       L.push({ t: 'jet', qui: 'druide', cible: 'e' + e.id, action: 'Racines', de: d, total: d, seuil: 9, ok: d >= 9, txt: d >= 9 ? `entrave ${e.nom} pour 2 tours` : 'les racines ne prennent pas' }); }
     else { const cible = chD.cible === 'druide' ? 'druide' : 'paladin', d1 = de(rnd, 6), d2 = de(rnd, 6), soin = d1 + d2 + 2 + (a.heros.druide.niveau - 1);
@@ -198,3 +221,65 @@ export const SCEAU = {
     'Balafré ne porte pas le gourdin.',
   ],
 };
+
+// ---------- Fouille après l'embuscade (une fois par lieu, 2 fouilles chacun) ----------
+export const FOUILLE = {
+  bourses: { nom: 'Les bourses des brigands', pos: [120, 132], gain: { or: 21 }, txt: '21 pièces d’or : 1 + 4 + 7 + 9, comme le disait le parchemin.' },
+  chene: { nom: 'Le creux du chêne', pos: [58, 92], epreuve: { seuil: 11, bonus: { druide: 3, paladin: 0 }, txt: 'Un nid de frelons garde le creux du chêne.' }, gain: { herbes: 2 }, rate: 'Les frelons te chassent. Il faudra revenir… ou envoyer l’autre.', txt: 'Sous le nid, un bouquet d’herbes de soin bien sèches.' },
+  pont: { nom: 'Sous le pont', pos: [262, 146], epreuve: { seuil: 13, bonus: { paladin: 2, druide: 1 }, txt: 'Un petit coffre cadenassé est coincé sous les planches.' }, gain: { potion: 1, or: 6 }, rate: 'Le cadenas résiste. Quelqu’un d’autre aura peut-être plus de chance.', txt: 'Le cadenas cède : une potion de soin et 6 pièces d’or.' },
+  fosse: { nom: 'Le fossé', pos: [60, 170], gain: { herbes: 1 }, txt: 'Dans la boue, des herbes de soin, un peu abîmées.' },
+  rocher: { nom: 'Derrière le rocher', pos: [176, 100], gain: {}, txt: 'Rien… seulement les traces de pas de Borgne.' },
+};
+export function fouiller(a, role, lieu, rnd) {
+  const f = a.fouille, L = FOUILLE[lieu]; if (!f || !L) return { refus: 'Rien à fouiller ici' };
+  if (f.faits[lieu]?.ok) return { refus: 'Déjà fouillé' };
+  if (!(f.restantes[role] > 0)) return { refus: 'Tu n’as plus de fouille' };
+  f.restantes[role]--;
+  let jet = null;
+  if (L.epreuve) { const d = de(rnd, 20), b = L.epreuve.bonus[role] || 0; jet = { de: d, bonus: b, total: d + b, seuil: L.epreuve.seuil, ok: d + b >= L.epreuve.seuil }; }
+  const ok = !jet || jet.ok;
+  f.faits[lieu] = { ok, par: role, essais: (f.faits[lieu]?.essais || 0) + 1 };
+  if (ok) for (const [k, n] of Object.entries(L.gain)) { if (k === 'or') a.or = (a.or || 0) + n; else a.inv[role][k] = (a.inv[role][k] || 0) + n; }
+  if (ok && Object.keys(L.gain).length) a.confiance = Math.min(100, (a.confiance || 0) + 2);
+  return { lieu, nom: L.nom, jet, ok, txt: ok ? L.txt : L.rate, epreuve: L.epreuve?.txt, gain: ok ? L.gain : {} };
+}
+
+// ---------- Nuits au camp : une par jour, chacun choisit une activité ----------
+export const ACTIVITES = {
+  paladin: {
+    parler: { nom: '💬 Parler', aide: 'Lui parler au coin du feu (confiance +, surtout si elle écoute)' },
+    liens: { nom: '🪢 Tester ses liens', aide: 'Jet d20 ≥ 15 : les liens se desserrent…' },
+    dormir: { nom: '😴 Dormir', aide: 'Reprendre des forces : +15 XP' },
+  },
+  druide: {
+    ecouter: { nom: '👂 L’écouter', aide: 'Écouter ce qu’il a à dire (confiance +)' },
+    cueillir: { nom: '🌿 Cueillir', aide: 'd20 : 1 à 3 herbes de soin' },
+    potion: { nom: '⚗️ Préparer une potion', aide: '2 herbes → 1 potion de soin' },
+    mediter: { nom: '🌙 Méditer', aide: 'Recharge le Sommeil de la lune d’un cran' },
+    partager: { nom: '🍖 Partager le sanglier', aide: 'Lui donner à manger (confiance ++)' },
+  },
+};
+export const QUESTIONS_FEU = [
+  { q: 'Au coin du feu, de quoi parlez-vous ?', o: ['Du village de la prêtresse', 'Du seigneur', 'De rien : le silence suffit'] },
+  { q: 'Cette nuit, qui garde le feu allumé ?', o: ['Le paladin (il ne dort pas de toute façon)', 'La prêtresse', 'Personne, on verra bien'] },
+  { q: 'Le calice : qui le garde cette nuit ?', o: ['Le sac du paladin', 'La prêtresse', 'Caché sous une pierre'] },
+];
+export function nuitAuCamp(a, rnd) {
+  const c = a.camp, chP = c.choix.paladin, chD = c.choix.druide, L = [];
+  const conf = n => { a.confiance = Math.max(0, Math.min(100, (a.confiance || 0) + n)); L.push({ t: 'conf', n }); };
+  if (chP === 'parler') { L.push({ t: 'info', qui: 'paladin', txt: 'parle longuement au coin du feu' }); conf(chD === 'ecouter' ? 8 : 3); }
+  if (chP === 'liens') { const d = de(rnd, 20); L.push({ t: 'jet', qui: 'paladin', action: 'Tester ses liens', de: d, total: d, seuil: 15, ok: d >= 15, txt: d >= 15 ? 'les liens se desserrent… mais il reste assis.' : 'les liens tiennent bon.' }); if (d >= 15) conf(6); else if (chD === 'ecouter') conf(-2); }
+  if (chP === 'dormir') { const h = a.heros.paladin; h.xp += 15; while (h.xp >= XP_NIVEAU(h.niveau)) { h.xp -= XP_NIVEAU(h.niveau); h.niveau++; } L.push({ t: 'info', qui: 'paladin', txt: 'dort profondément et reprend des forces : +15 XP' }); }
+  if (chD === 'ecouter') { L.push({ t: 'info', qui: 'druide', txt: 'l’écoute sans l’interrompre' }); if (chP !== 'parler') conf(1); }
+  if (chD === 'cueillir') { const d = de(rnd, 20), n = d >= 15 ? 3 : d >= 7 ? 2 : 1; a.inv.druide.herbes = (a.inv.druide.herbes || 0) + n; L.push({ t: 'jet', qui: 'druide', action: 'Cueillir', de: d, total: d, seuil: 0, ok: true, txt: `trouve ${n} herbe${n > 1 ? 's' : ''} de soin` }); }
+  if (chD === 'potion') { if ((a.inv.druide.herbes || 0) >= 2) { a.inv.druide.herbes -= 2; a.inv.druide.potion = (a.inv.druide.potion || 0) + 1; L.push({ t: 'info', qui: 'druide', txt: 'prépare une potion de soin avec 2 herbes' }); } else L.push({ t: 'info', qui: 'druide', txt: 'n’a pas assez d’herbes pour une potion' }); }
+  if (chD === 'mediter') { if (a.recharge?.lune > 0) { a.recharge.lune--; L.push({ t: 'info', qui: 'druide', txt: `médite sous la lune : le sort se recharge (${a.recharge.lune ? `encore ${a.recharge.lune}` : 'prêt !'})` }); } else L.push({ t: 'info', qui: 'druide', txt: 'médite sous la lune, l’esprit apaisé' }); }
+  if (chD === 'partager') { L.push({ t: 'info', qui: 'druide', txt: 'partage le sanglier rôti avec lui' }); conf(10); }
+  // choix à deux au coin du feu
+  const qf = QUESTIONS_FEU[c.nuit % QUESTIONS_FEU.length], vp = c.vote?.paladin, vd = c.vote?.druide;
+  if (vp != null && vd != null) { const accord = vp === vd, r = accord ? vp : [vp, vd][de(rnd, 2) - 1];
+    L.push({ t: 'vote', q: qf.q, accord, choix: qf.o[r], de: accord ? null : 1 }); conf(accord ? 5 : -1); }
+  c.journal = [{ nuit: c.nuit + 1, lignes: L }, ...(c.journal || [])].slice(0, 20);
+  c.nuit++; c.choix = {}; c.vote = {};
+  return L;
+}

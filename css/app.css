@@ -488,3 +488,10 @@ button.ennemi.mort { opacity: .35; }
 .rpg-etat summary { cursor: pointer; color: var(--doux); font-size: 12px; }
 .rpg-etat ul { margin: 6px 0 0; padding-left: 4px; list-style: none; display: grid; gap: 3px; }
 .rpg-etat .dg { color: #ff7a6a; font-weight: 800; } .rpg-etat .sn { color: #8fe08a; font-weight: 800; }
+
+.confiance { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 6px; align-items: center; font-size: 12px; }
+.rj.conf i { background: linear-gradient(#e27ab0, #a34a7a); }
+.fouilles { margin: 0; padding: 0; list-style: none; font-size: 12px; display: grid; gap: 2px; }
+.votes { display: grid; gap: 6px; }
+.votes button { min-height: 38px; padding: 6px 10px; font-size: 13px; text-align: left; }
+.votes button.actif { outline: 2px solid var(--or-clair); }
