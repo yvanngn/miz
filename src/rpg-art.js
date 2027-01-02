@@ -172,104 +172,224 @@ export function imagePortrait(nom, px = 4, inverse = false) {
   grille(c.getContext('2d'), g, 0, 0, px, inverse); return c.toDataURL();
 }
 
-// ----- décors (canvas 192 × 108) -----
-const R = (ctx, c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+// =====================================================================================
+// Scènes en 320 × 180 : décors en plusieurs plans, personnages ombrés dessinés en code.
+// =====================================================================================
+export const SW = 320, SH = 180;
+const px = (ctx, c, x, y, w = 1, h = 1) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
 function graine(n) { let s = n; return () => (s = s * 16807 % 2147483647) / 2147483647; }
-function arbre(ctx, x, y, t = 1) {
-  R(ctx, '#3b2a1c', x - 1, y - 6 * t, 3, 6 * t);
-  for (const [dx, dy, r, c] of [[0, -12, 7, '#1f4a2e'], [-4, -9, 5, '#1a3d27'], [4, -9, 5, '#24573a'], [0, -16, 5, '#2b6443']]) {
-    ctx.fillStyle = c; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (i * i + j * j <= r * r) ctx.fillRect(x + dx * t + i * t, y + dy * t + j * t, t, t);
-  }
+function disque(ctx, c, cx, cy, r, ry = r) { ctx.fillStyle = c; for (let j = -ry; j <= ry; j++) { const w = Math.round(r * Math.sqrt(Math.max(0, 1 - (j / ry) ** 2))); ctx.fillRect(Math.round(cx - w), Math.round(cy + j), 2 * w + 1, 1); } }
+// ciel en bandes tramées (dithering) entre plusieurs couleurs
+function ciel(ctx, couleurs, h) {
+  const n = couleurs.length - 1;
+  for (let y = 0; y < h; y++) { const t = y / h * n, i = Math.min(n - 1, Math.floor(t)), f = t - i;
+    for (let x = 0; x < SW; x += 1) { const trame = ((x + y * 2) % 4) / 4; px(ctx, f > trame ? couleurs[i + 1] : couleurs[i], x, y); } }
 }
-export function decorEmbuscade(ctx) {
-  // ciel de crépuscule
-  const ciel = ['#1b1430', '#2a1a3e', '#3d2347', '#5a2d47', '#7a3a45'];
-  ciel.forEach((c, i) => R(ctx, c, 0, i * 9, 192, 9));
-  const rnd = graine(7); ctx.fillStyle = '#f3e6a6'; for (let i = 0; i < 18; i++) ctx.fillRect(Math.floor(rnd() * 192), Math.floor(rnd() * 26), 1, 1);
-  ctx.fillStyle = '#e8d9a0'; for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) if (i * i + j * j <= 25) ctx.fillRect(160 + i, 12 + j, 1, 1);
-  // collines lointaines
-  ctx.fillStyle = '#2a2440'; for (let x = 0; x < 192; x++) { const h = 40 + Math.round(5 * Math.sin(x / 13) + 3 * Math.sin(x / 5)); ctx.fillRect(x, h, 1, 60); }
-  for (let x = 4; x < 192; x += 9) arbre(ctx, x + (x % 3), 50, 1);
-  // herbe
-  R(ctx, '#27402a', 0, 52, 192, 56); const rn = graine(3);
-  for (let i = 0; i < 260; i++) { ctx.fillStyle = rn() < .5 ? '#2f4d31' : '#213a25'; ctx.fillRect(Math.floor(rn() * 192), 52 + Math.floor(rn() * 56), 1, 2); }
-  // route de terre
-  for (let y = 66; y < 92; y++) { const w = 192; R(ctx, y % 4 ? '#6b5338' : '#5f4a31', 0, y, w, 1); }
-  ctx.fillStyle = '#4e3c28'; for (let i = 0; i < 90; i++) ctx.fillRect(Math.floor(rn() * 192), 66 + Math.floor(rn() * 26), 2, 1);
-  // fossé (bas)
-  R(ctx, '#1a2a1c', 0, 96, 70, 12); R(ctx, '#13201a', 0, 100, 70, 8); R(ctx, '#2c4a52', 6, 103, 58, 3);
-  // pont de bois sur le ruisseau (droite)
-  R(ctx, '#2c4a52', 150, 52, 14, 56); R(ctx, '#3d6670', 152, 52, 3, 56);
-  for (let x = 146; x < 170; x += 3) { R(ctx, '#7a5a36', x, 64, 2, 30); R(ctx, '#4e3a22', x + 2, 64, 1, 30); }
-  R(ctx, '#4e3a22', 145, 62, 26, 2); R(ctx, '#4e3a22', 145, 93, 26, 2);
-  // grand chêne (gauche)
-  arbre(ctx, 18, 64, 2);
-  // rocher (milieu haut)
-  ctx.fillStyle = '#5a5a62'; for (let j = 0; j < 12; j++) for (let i = 0; i < 20 - Math.abs(j - 6); i++) ctx.fillRect(92 + i + Math.abs(j - 6) / 2, 52 + j, 1, 1);
-  R(ctx, '#77777f', 96, 53, 6, 2); R(ctx, '#3c3c44', 96, 62, 16, 2);
+function etoiles(ctx, t, n = 40, hmax = 60, s = 7) { const r = graine(s); for (let i = 0; i < n; i++) { const x = Math.floor(r() * SW), y = Math.floor(r() * hmax), b = (Math.floor(t / 300) + i) % 7 === 0; px(ctx, b ? '#ffffff' : '#cfc7e8', x, y); if (b) { px(ctx, '#8d84b8', x - 1, y); px(ctx, '#8d84b8', x + 1, y); } } }
+function lune(ctx, x, y) { for (let r = 16; r > 9; r -= 2) disque(ctx, `rgba(240,230,190,${.05})`, x, y, r); disque(ctx, '#efe4b8', x, y, 8); disque(ctx, '#d9cc98', x + 2, y + 2, 3); disque(ctx, '#d9cc98', x - 3, y - 1, 2); }
+function montagnes(ctx, base, amp, coul, f, ph) { ctx.fillStyle = coul; for (let x = 0; x < SW; x++) { const h = base - amp * (Math.abs(Math.sin((x + ph) / f)) * .7 + .3 * Math.sin((x + ph) / (f / 3))); ctx.fillRect(x, Math.round(h), 1, SH); } }
+function sapin(ctx, x, y, h, c1, c2) { for (let j = 0; j < h; j++) { const w = Math.round((j / h) * h * .38) + 1; px(ctx, j % 3 === 0 ? c2 : c1, x - w, y - h + j, 2 * w + 1, 1); } px(ctx, '#2a1d14', x - 1, y, 2, 3); }
+function foret(ctx, y, coulA, coulB, pas, hmin, hvar, s, dx = 0) { const r = graine(s); for (let x = -20; x < SW + 20; x += pas) { const h = hmin + Math.floor(r() * hvar), xx = ((x + dx) % (SW + 40) + SW + 40) % (SW + 40) - 20; sapin(ctx, xx, y + Math.floor(r() * 4), h, coulA, coulB); } }
+function chene(ctx, x, y) {
+  // tronc noueux
+  for (let j = 0; j < 34; j++) { const w = 4 + (j > 26 ? (j - 26) : 0); px(ctx, '#3b2a1c', x - w, y - j, 2 * w, 1); px(ctx, '#56402a', x - w + 1, y - j, 2, 1); px(ctx, '#241810', x + w - 2, y - j, 2, 1); }
+  px(ctx, '#3b2a1c', x - 14, y - 22, 10, 3); px(ctx, '#3b2a1c', x + 4, y - 26, 12, 3);
+  // feuillage en grappes, lumière de lune à droite
+  const g = [[0, -52, 20], [-18, -42, 14], [18, -44, 15], [-8, -64, 14], [12, -62, 13], [-24, -56, 10], [26, -56, 10], [0, -36, 12]];
+  for (const [dx, dy, r] of g) disque(ctx, '#173522', x + dx, y + dy + 2, r);
+  for (const [dx, dy, r] of g) disque(ctx, '#1f4a2e', x + dx, y + dy, r - 1);
+  for (const [dx, dy, r] of g) disque(ctx, '#2b6443', x + dx + 3, y + dy - 3, Math.max(2, r - 6));
+  const rn = graine(x); for (let i = 0; i < 60; i++) px(ctx, rn() < .5 ? '#3b7d52' : '#123021', x - 30 + rn() * 60, y - 74 + rn() * 46);
 }
-export function decorCarte(ctx, etape) {
-  R(ctx, '#d8c49a', 0, 0, 192, 108); const rn = graine(11);
-  for (let i = 0; i < 400; i++) { ctx.fillStyle = rn() < .5 ? '#cdb585' : '#e4d3ad'; ctx.fillRect(Math.floor(rn() * 192), Math.floor(rn() * 108), 2, 1); }
-  R(ctx, '#8a6b3c', 0, 0, 192, 2); R(ctx, '#8a6b3c', 0, 106, 192, 2); R(ctx, '#8a6b3c', 0, 0, 2, 108); R(ctx, '#8a6b3c', 190, 0, 2, 108);
-  // forêt
-  for (let i = 0; i < 26; i++) { const x = 40 + Math.floor(rn() * 80), y = 30 + Math.floor(rn() * 50); ctx.fillStyle = '#4f6b3a'; ctx.fillRect(x, y, 3, 3); ctx.fillRect(x + 1, y - 1, 1, 1); ctx.fillStyle = '#5a3f24'; ctx.fillRect(x + 1, y + 3, 1, 1); }
-  // rivière
-  ctx.fillStyle = '#5f8fa3'; for (let y = 2; y < 106; y++) ctx.fillRect(132 + Math.round(4 * Math.sin(y / 9)), y, 3, 1);
-  // montagnes et donjon
-  for (const [x, y] of [[160, 30], [172, 36], [150, 40]]) { ctx.fillStyle = '#7d6a52'; for (let j = 0; j < 10; j++) ctx.fillRect(x - j, y + j, 2 * j + 1, 1); ctx.fillStyle = '#f0e8d8'; ctx.fillRect(x - 1, y + 1, 3, 2); }
-  R(ctx, '#3a3340', 166, 56, 12, 16); R(ctx, '#3a3340', 164, 52, 3, 6); R(ctx, '#3a3340', 177, 52, 3, 6); R(ctx, '#1b1620', 170, 64, 4, 8); R(ctx, '#9a2b27', 171, 48, 1, 6); R(ctx, '#9a2b27', 172, 48, 3, 2);
-  // village en cendres (gauche)
-  for (const x of [16, 24, 32]) { R(ctx, '#4a3a2e', x, 72, 6, 5); R(ctx, '#2c2320', x + 1, 69, 4, 3); }
-  ctx.fillStyle = '#8a8078'; for (let i = 0; i < 8; i++) ctx.fillRect(18 + i * 3, 62 - (i % 3) * 2, 2, 2);
-  // chemin en pointillés
-  const pts = [[30, 80], [50, 74], [70, 66], [90, 60], [110, 58], [132, 60], [150, 62], [168, 66]];
-  pts.forEach(([x, y], i) => { ctx.fillStyle = i <= etape * 2 + 2 ? '#7a1f1d' : '#8a6b3c'; ctx.fillRect(x, y, 2, 2); });
-  // repère de l'embuscade
-  ctx.fillStyle = '#7a1f1d'; for (let i = -2; i <= 2; i++) { ctx.fillRect(100 + i, 56 + i, 1, 1); ctx.fillRect(100 + i, 56 - i, 1, 1); }
+function herbe(ctx, y0, y1, s, c1, c2, c3) { const r = graine(s); for (let i = 0; i < 700; i++) { const x = Math.floor(r() * SW), y = y0 + Math.floor(r() * (y1 - y0)); px(ctx, r() < .5 ? c1 : c2, x, y, 1, 2); }
+  for (let i = 0; i < 60; i++) { const x = Math.floor(r() * SW), y = y0 + Math.floor(r() * (y1 - y0)); px(ctx, c3, x, y - 2, 1, 3); px(ctx, c3, x - 1, y - 1); px(ctx, c3, x + 1, y - 1); }
+  for (let i = 0; i < 14; i++) { const x = Math.floor(r() * SW), y = y0 + Math.floor(r() * (y1 - y0)); px(ctx, ['#c9a0dc', '#e8d36b', '#d96a6a'][i % 3], x, y); } }
+function route(ctx, y0, y1, s, dx = 0) {
+  for (let y = y0; y < y1; y++) px(ctx, y === y0 ? '#8a7050' : y === y1 - 1 ? '#4e3c28' : '#6b5338', 0, y, SW, 1);
+  const r = graine(s); for (let i = 0; i < 160; i++) { const x = ((Math.floor(r() * SW) + dx) % SW + SW) % SW, y = y0 + 2 + Math.floor(r() * (y1 - y0 - 4)); px(ctx, r() < .6 ? '#5a4530' : '#8a7152', x, y, r() < .3 ? 2 : 1, 1); }
+  for (let x = 0; x < SW; x++) { const xx = (x + dx) % 40; if (xx < 26) { px(ctx, '#5d4731', x, y0 + 8); px(ctx, '#5d4731', x, y1 - 9); } }
+}
+function lucioles(ctx, t, n, y0, y1, s) { const r = graine(s); for (let i = 0; i < n; i++) { const bx = r() * SW, by = y0 + r() * (y1 - y0), ph = r() * 6; const x = bx + Math.sin(t / 900 + ph) * 8, y = by + Math.cos(t / 700 + ph) * 4, on = Math.sin(t / 400 + ph * 3) > .2;
+  if (on) { px(ctx, 'rgba(230,255,140,.35)', x - 1, y - 1, 3, 3); px(ctx, '#eaff9a', x, y); } } }
+// --------- décors ----------
+export function decorRoute(ctx, t = 0, defil = 0) {   // route de forêt qui défile (marche de l'intro)
+  ciel(ctx, ['#140f26', '#231840', '#3b2452', '#62314f', '#8a4250'], 86); etoiles(ctx, t, 50, 56, 3); lune(ctx, 262, 26);
+  montagnes(ctx, 84, 22, '#2c2347', 38, defil * .1);
+  montagnes(ctx, 94, 16, '#231c3a', 24, defil * .2 + 40);
+  foret(ctx, 104, '#15301f', '#1c3d27', 11, 18, 14, 4, -defil * .4);
+  px(ctx, '#1f3a24', 0, 104, SW, 14); foret(ctx, 118, '#18382a', '#234a33', 17, 24, 16, 9, -defil * .7);
+  px(ctx, '#27402a', 0, 116, SW, 64); herbe(ctx, 116, 180, 5, '#2f4d31', '#213a25', '#3d6b3f');
+  route(ctx, 128, 160, 8, -defil);
+  // buissons au premier plan qui défilent vite
+  const r = graine(21); for (let i = 0; i < 6; i++) { const x = ((i * 70 - defil * 1.3) % 420 + 420) % 420 - 50; disque(ctx, '#102418', x, 176, 18, 10); disque(ctx, '#173522', x + 4, 174, 12, 7); }
+  lucioles(ctx, t, 10, 90, 130, 2);
+}
+export function decorEmbuscade(ctx, t = 0) {
+  ciel(ctx, ['#140f26', '#231840', '#3b2452', '#62314f', '#8a4250'], 86); etoiles(ctx, t, 50, 56); lune(ctx, 262, 26);
+  montagnes(ctx, 84, 22, '#2c2347', 38, 0); montagnes(ctx, 94, 16, '#231c3a', 24, 40);
+  foret(ctx, 104, '#15301f', '#1c3d27', 11, 18, 14, 4);
+  px(ctx, '#27402a', 0, 100, SW, 80); herbe(ctx, 100, 180, 5, '#2f4d31', '#213a25', '#3d6b3f');
+  route(ctx, 120, 152, 8);
+  // ruisseau et pont (droite)
+  for (let y = 100; y < 180; y++) { const x = 250 + Math.round(3 * Math.sin(y / 11)); px(ctx, '#24434d', x, y, 22, 1); px(ctx, (y + Math.floor(t / 200)) % 6 ? '#2f5863' : '#5f95a3', x + 4 + (y % 5), y, 3, 1); }
+  for (let x = 240; x < 286; x += 3) { px(ctx, '#7a5a36', x, 118, 2, 36); px(ctx, '#4e3a22', x + 2, 118, 1, 36); }
+  px(ctx, '#3b2a18', 238, 116, 50, 2); px(ctx, '#3b2a18', 238, 153, 50, 2);
+  for (const x of [240, 262, 284]) { px(ctx, '#5c4128', x, 106, 3, 12); px(ctx, '#5c4128', x, 150, 3, 10); } px(ctx, '#6e5030', 240, 107, 47, 2); px(ctx, '#6e5030', 240, 151, 47, 2);
+  // fossé (bas gauche)
+  disque(ctx, '#142016', 60, 172, 64, 12); disque(ctx, '#1d3a40', 58, 174, 48, 6); for (let i = 0; i < 8; i++) px(ctx, '#4f7f8c', 30 + i * 8, 173 + (i % 2), 4, 1);
+  for (let i = 0; i < 14; i++) { const x = 8 + i * 9; px(ctx, '#3d6b3f', x, 158 - (i % 3) * 2, 1, 8); px(ctx, '#6b5a3a', x, 156 - (i % 3) * 2, 1, 2); }
+  // rocher (milieu)
+  disque(ctx, '#3c3c46', 172, 104, 22, 12); disque(ctx, '#55555f', 168, 101, 18, 9); disque(ctx, '#70707a', 162, 97, 8, 4); px(ctx, '#2a2a32', 152, 112, 40, 2);
+  for (let i = 0; i < 6; i++) px(ctx, '#3a6b3c', 156 + i * 5, 93 + (i % 2) * 2, 3, 1);
+  chene(ctx, 58, 118);
+  lucioles(ctx, t, 12, 80, 140, 2);
 }
 export function decorCamp(ctx, t = 0) {
-  ['#0e0b1a', '#151028', '#1c1433', '#221838'].forEach((c, i) => R(ctx, c, 0, i * 12, 192, 12));
-  const rnd = graine(5); ctx.fillStyle = '#f3e6a6'; for (let i = 0; i < 30; i++) ctx.fillRect(Math.floor(rnd() * 192), Math.floor(rnd() * 40), 1, 1);
-  for (let x = -4; x < 200; x += 11) arbre(ctx, x + (x % 5), 56, 1.5 | 0 || 1);
-  for (let x = 2; x < 196; x += 14) arbre(ctx, x, 62, 2);
-  R(ctx, '#1d2a1c', 0, 62, 192, 46); const rn = graine(9);
-  for (let i = 0; i < 160; i++) { ctx.fillStyle = rn() < .5 ? '#243423' : '#172216'; ctx.fillRect(Math.floor(rn() * 192), 62 + Math.floor(rn() * 46), 1, 2); }
-  // lueur du feu
-  for (let r = 40; r > 0; r -= 8) { ctx.fillStyle = `rgba(255,150,60,${0.05})`; for (let j = -r / 2; j <= r / 2; j++) ctx.fillRect(96 - r + Math.abs(j) , 86 + j, 2 * (r - Math.abs(j)), 1); }
+  ciel(ctx, ['#0b0818', '#140f26', '#1c1433', '#241a3c'], 70); etoiles(ctx, t, 60, 60, 5);
+  foret(ctx, 92, '#0f2217', '#15301f', 10, 22, 16, 6); px(ctx, '#142a1b', 0, 92, SW, 16); foret(ctx, 110, '#12281b', '#193825', 14, 28, 14, 12);
+  px(ctx, '#1d2a1c', 0, 106, SW, 74); herbe(ctx, 106, 180, 9, '#243423', '#172216', '#2f4d31');
+  // lumière du feu (halo tramé)
+  const fx = 160, fy = 150;
+  for (let r = 90; r > 0; r -= 10) { const a = .07 * (1 - r / 100); disque(ctx, `rgba(255,140,50,${a})`, fx, fy - 6, r, r * .55); }
   // broche et sanglier
-  R(ctx, '#452f1b', 80, 72, 2, 18); R(ctx, '#452f1b', 112, 72, 2, 18); R(ctx, '#6b4a2b', 78, 74, 38, 1);
-  ctx.fillStyle = '#7a4a2a'; for (let j = -4; j <= 4; j++) { const w = Math.round(12 * Math.sqrt(1 - (j / 5) ** 2)); ctx.fillRect(97 - w, 75 + j, 2 * w, 1); }
-  R(ctx, '#5c3520', 85, 77, 24, 2); R(ctx, '#a8683a', 90, 72, 10, 1); R(ctx, '#7a4a2a', 106, 73, 5, 4); R(ctx, '#f0e0c0', 110, 76, 2, 1); R(ctx, '#3a2414', 88, 79, 2, 3); R(ctx, '#3a2414', 103, 79, 2, 3);
-  // feu (flammes qui bougent avec t)
-  R(ctx, '#3b2a1c', 88, 90, 18, 2); R(ctx, '#2a1e14', 90, 88, 14, 2);
-  const fl = [[92, 4], [95, 7], [98, 5], [101, 6]]; fl.forEach(([x, h], i) => { const hh = h + ((t + i) % 3); R(ctx, '#e8522a', x, 88 - hh, 3, hh); R(ctx, '#f7b13c', x + 1, 88 - hh + 2, 1, hh - 2); });
-  R(ctx, '#ffe14d', 96, 85, 2, 3);
+  px(ctx, '#3b2818', 132, 118, 3, 34); px(ctx, '#3b2818', 186, 118, 3, 34); px(ctx, '#2a1c10', 129, 118, 9, 2); px(ctx, '#2a1c10', 183, 118, 9, 2); px(ctx, '#8c6a45', 126, 124, 70, 2);
+  disque(ctx, '#5c3520', 160, 126, 20, 9); disque(ctx, '#8a4f2a', 158, 124, 18, 7); disque(ctx, '#b06a38', 154, 121, 9, 3);
+  px(ctx, '#6b3d22', 178, 120, 9, 8); px(ctx, '#8a4f2a', 179, 121, 6, 5); px(ctx, '#f0e0c0', 186, 126, 3, 1); px(ctx, '#f0e0c0', 186, 123, 2, 1); px(ctx, '#2a1408', 182, 122, 1, 1);
+  for (const x of [146, 152, 166, 172]) px(ctx, '#4a2814', x, 132, 3, 7);
+  // feu : bûches, braises, flammes animées et étincelles
+  px(ctx, '#3b2a1c', 144, 152, 32, 4); px(ctx, '#2a1e14', 148, 150, 24, 3); px(ctx, '#56402a', 144, 152, 32, 1);
+  for (let i = 0; i < 10; i++) px(ctx, (i + Math.floor(t / 150)) % 3 ? '#e8522a' : '#ffb347', 148 + i * 2.4, 149, 2, 1);
+  const k = Math.floor(t / 110);
+  [[150, 10], [155, 16], [160, 20], [165, 15], [170, 11]].forEach(([x, h], i) => { const hh = h + ((k + i * 2) % 4) - 1;
+    for (let j = 0; j < hh; j++) { const w = Math.max(1, Math.round(3 * (1 - j / hh))); px(ctx, j < hh * .4 ? '#f7b13c' : j < hh * .75 ? '#e8522a' : '#a8281c', x - w + ((k + j + i) % 3 === 0 ? 1 : 0), 149 - j, 2 * w, 1); }
+    px(ctx, '#ffe9a0', x, 146, 1, 2); });
+  const r = graine(k); for (let i = 0; i < 4; i++) px(ctx, '#ffd070', 150 + r() * 20, 120 + r() * 22);
   // rondins
-  R(ctx, '#5c3a24', 124, 90, 20, 4); R(ctx, '#7a5a36', 124, 90, 20, 1); R(ctx, '#8c6a45', 142, 90, 2, 4);
+  px(ctx, '#4a3020', 214, 152, 36, 7); px(ctx, '#6e4c30', 214, 152, 36, 2); disque(ctx, '#8c6a45', 250, 155, 3, 4); disque(ctx, '#5c3a24', 250, 155, 1, 2);
+  lucioles(ctx, t, 8, 90, 140, 4);
 }
-function pose(ctx, nom, x, y, inverse = false, attache = false) {
-  grille(ctx, SPRITES[nom], x, y, 1, inverse);
-  if (attache) { ctx.fillStyle = '#c9a66b'; for (const dy of [8, 10, 12]) ctx.fillRect(x + 1, y + dy, 12, 1); R(ctx, '#5c3a24', x + 6, y + 2, 2, 20); }
+export function decorCarte(ctx, etape = 0) {
+  // parchemin vieilli
+  ctx.fillStyle = '#d9c497'; ctx.fillRect(0, 0, SW, SH); const r = graine(11);
+  for (let i = 0; i < 1400; i++) px(ctx, r() < .5 ? '#cfb785' : '#e6d6ae', r() * SW, r() * SH, 2, 1);
+  for (let i = 0; i < 18; i++) disque(ctx, 'rgba(140,100,50,.06)', r() * SW, r() * SH, 10 + r() * 20, 6 + r() * 10);
+  for (let x = 0; x < SW; x++) { px(ctx, 'rgba(90,60,30,.35)', x, 0, 1, 3 + Math.round(2 * Math.sin(x / 7))); px(ctx, 'rgba(90,60,30,.35)', x, SH - 3 - Math.round(2 * Math.sin(x / 9)), 1, 4); }
+  for (let y = 0; y < SH; y++) { px(ctx, 'rgba(90,60,30,.35)', 0, y, 3 + Math.round(2 * Math.sin(y / 6)), 1); px(ctx, 'rgba(90,60,30,.35)', SW - 4, y, 4, 1); }
+  const ink = '#4a3420', ink2 = '#7a5a36';
+  // mer / lac en haut à gauche
+  disque(ctx, '#9bb4ab', 34, 28, 30, 16); for (let i = 0; i < 5; i++) px(ctx, '#7f9d94', 18 + i * 7, 24 + (i % 2) * 6, 4, 1);
+  // montagnes (haut droite)
+  for (const [x, y, h] of [[230, 56, 24], [252, 48, 30], [276, 56, 22], [296, 50, 26], [212, 62, 16]]) { for (let j = 0; j < h; j++) { px(ctx, '#a68d6a', x - j * .9, y - h + j, 1 + j * .9, 1); px(ctx, '#8a7252', x, y - h + j, j * .9, 1); } px(ctx, '#f2ead6', x - 3, y - h + 1, 6, 3); px(ctx, ink, x - h * .9, y, h * 1.8, 1); }
+  // forêt centrale (petits arbres dessinés)
+  for (let i = 0; i < 70; i++) { const x = 70 + r() * 120, y = 70 + r() * 70; if (Math.hypot(x - 130, y - 110) < 14) continue; px(ctx, '#4f6b3a', x - 2, y - 4, 5, 3); px(ctx, '#5f7d45', x - 1, y - 6, 3, 2); px(ctx, '#3a5229', x - 2, y - 1, 5, 1); px(ctx, '#5a3f24', x, y, 1, 2); }
+  // rivière sinueuse avec pont
+  for (let y = 4; y < SH - 4; y++) { const x = 206 + Math.round(8 * Math.sin(y / 14)); px(ctx, '#6f97a8', x, y, 4, 1); px(ctx, '#8fb3c2', x + 1, y, 1, 1); }
+  const yb = 118, xb = 206 + Math.round(8 * Math.sin(yb / 14)); px(ctx, '#6b4a2b', xb - 3, yb - 1, 10, 3); px(ctx, ink, xb - 3, yb - 2, 10, 1); px(ctx, ink, xb - 3, yb + 2, 10, 1);
+  // village en cendres (gauche bas)
+  for (const [x, y] of [[30, 140], [44, 146], [24, 152], [52, 136]]) { px(ctx, '#6a5446', x, y, 9, 6); px(ctx, '#3a2c24', x + 1, y - 4, 7, 4); px(ctx, '#2a201a', x + 3, y + 2, 3, 4); }
+  for (let i = 0; i < 10; i++) disque(ctx, 'rgba(90,80,75,.45)', 34 + i * 2, 128 - i * 3, 3 + i * .4);
+  // donjon du seigneur
+  px(ctx, '#4a4048', 262, 98, 26, 30); px(ctx, '#5d5260', 264, 100, 8, 26); for (let i = 0; i < 6; i++) px(ctx, '#4a4048', 260 + i * 5, 94, 3, 4);
+  px(ctx, '#4a4048', 256, 84, 9, 44); px(ctx, '#4a4048', 285, 84, 9, 44); for (const x of [256, 260, 285, 289]) px(ctx, '#4a4048', x, 80, 3, 4);
+  px(ctx, '#1b1620', 270, 114, 8, 14); px(ctx, '#e8c050', 259, 96, 2, 2); px(ctx, '#e8c050', 288, 96, 2, 2);
+  px(ctx, '#3a2c24', 289, 68, 1, 12); px(ctx, '#9a2b27', 290, 68, 8, 5); px(ctx, '#7a1f1d', 290, 71, 6, 2);
+  // chemin en pointillés : village → forêt (embuscade) → rivière → donjon
+  const pts = []; for (let k = 0; k <= 60; k++) { const u = k / 60; pts.push([48 + u * 222 + Math.sin(u * 7) * 6, 138 - u * 24 - Math.sin(u * 3.2) * 18]); }
+  const fait = Math.min(60, 22 + etape * 14);
+  pts.forEach(([x, y], k) => { if (k % 2) return; px(ctx, k <= fait ? '#8e1f22' : ink2, x, y, 2, 2); });
+  const [ex, ey] = pts[22]; for (let i = -3; i <= 3; i++) { px(ctx, '#8e1f22', ex + i, ey - 6 + i, 1, 1); px(ctx, '#8e1f22', ex + i, ey - 6 - i, 1, 1); }
+  // personnages sur la carte (petit jeton)
+  const [hx, hy] = pts[Math.min(60, fait)]; disque(ctx, '#2a1d14', hx + 1, hy - 3, 4); disque(ctx, '#e2b33c', hx + 1, hy - 4, 3); px(ctx, '#2f4fa8', hx, hy - 5, 2, 2);
+  // rose des vents
+  const cx = 290, cy = 154; for (let i = -10; i <= 10; i++) { px(ctx, ink, cx + i, cy); px(ctx, ink, cx, cy + i); } for (let i = -4; i <= 4; i++) { px(ctx, ink2, cx + i, cy + i); px(ctx, ink2, cx + i, cy - i); }
+  disque(ctx, '#8e1f22', cx, cy, 2); px(ctx, ink, cx - 2, cy - 17, 5, 1); px(ctx, ink, cx - 2, cy - 16, 1, 3); px(ctx, ink, cx + 2, cy - 16, 1, 3); px(ctx, ink, cx - 1, cy - 15, 1, 1); px(ctx, ink, cx + 1, cy - 14, 1, 1);
+  // étiquettes
+  ctx.fillStyle = ink; ctx.font = 'bold 8px Georgia, serif';
+  ctx.lineWidth = 3; ctx.strokeStyle = '#e2d2a6'; for (const [t, x, y] of [['Village', 20, 168], ['Forêt', 108, 64], ['Embuscade', ex - 22, ey - 14], ['Donjon du seigneur', 230, 144], ['Monts gris', 228, 20]]) { ctx.strokeText(t, x, y); ctx.fillText(t, x, y); }
+  ctx.font = 'italic 10px Georgia, serif'; ctx.fillText('La route du donjon', 90, 16);
 }
-export function dessinerScene(canvas, { lieu = 'embuscade', etape = 0, heros = {}, ennemis = [], touches = {} } = {}) {
-  const ctx = canvas.getContext('2d'); ctx.imageSmoothingEnabled = false;
-  if (lieu === 'carte') { decorCarte(ctx, etape); return; }
-  if (lieu === 'camp') { decorCamp(ctx, Math.floor(Date.now() / 200)); pose(ctx, 'paladin', 56, 66, false, true); pose(ctx, 'druide', 128, 70, true); return; }
-  decorEmbuscade(ctx);
-  if (lieu === 'duel') {
-    [['druide', 64, 68, false], ['paladin', 104, 66, true]].forEach(([k, x, y, inv]) => { const h = heros[k]; if (h?.pv <= 0) ctx.globalAlpha = .45; grille(ctx, SPRITES[k], x, y, 1, inv); ctx.globalAlpha = 1;
-      if (h) { R(ctx, '#1c1613', x, y - 3, 14, 2); R(ctx, k === 'paladin' ? '#c9a227' : '#4f9a5b', x, y - 3, Math.round(14 * Math.max(0, h.pv) / h.pvMax), 2); } });
-    ctx.fillStyle = '#3b2a1c'; for (const [x, y] of [[30, 66], [100, 56], [150, 60], [26, 100]]) ctx.fillRect(x, y, 12, 2);
-    return;
+
+// --------- personnages (dessinés en code, ombrés, marche en 4 temps) ----------
+const CORPS = {
+  paladin: { peau: ['#8a7cc4', '#6a5ca6', '#a698de'], cheveux: ['#eef0f6', '#b8bfd0'], long: true },
+  druide: { peau: ['#8a7cc4', '#6a5ca6', '#a698de'], cheveux: ['#22887e', '#135650'], long: true },
+  brigand: { peau: ['#b08d5c', '#8a6a42', '#c9a673'] },
+};
+const cache = new Map();
+function silhouette(type, pas, opts) {
+  const cle = type + pas + JSON.stringify(opts); if (cache.has(cle)) return cache.get(cle);
+  const c = document.createElement('canvas'); c.width = 30; c.height = 44; const g = c.getContext('2d'), P = (col, x, y, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+  const C = CORPS[type], [pk, pS, pL] = C.peau, K = '#14101a';
+  const jambe = [[0, 0], [2, -1], [0, 0], [-2, -1]][pas % 4], jambe2 = [-jambe[0], jambe[1] ? 0 : 0];
+  const dos = opts.dos;
+  // ---- jambes et bottes ----
+  const bas = type === 'paladin' ? ['#8a91a3', '#c9ced9'] : type === 'druide' ? null : ['#4a3a30', '#5e4a3c'];
+  if (bas) {
+    for (const [dx, lift, col] of [[jambe2[0], 0, bas[0]], [jambe[0], jambe[1], bas[1]]]) { P(K, 11 + dx, 30 + lift, 5, 10); P(col, 12 + dx, 30 + lift, 3, 9); P(type === 'paladin' ? '#3a3f4c' : '#2a1d14', 11 + dx, 38 + lift, 6, 3); P(K, 11 + dx, 41 + lift, 6, 1); }
   }
-  const pos = [[34, 46], [96, 36], [151, 46], [26, 86]];   // chêne, rocher, pont, fossé
-  ennemis.forEach((e, i) => { if (e.pv <= 0) { R(ctx, '#3b2a1c', pos[i][0] - 2, pos[i][1] + 18, 16, 2); return; }
-    const [x, y] = pos[i], dx = touches['e' + i] ? 2 : 0; grille(ctx, SPRITES.brigand, x + dx, y, 1, true);
-    if (e.entrave) { ctx.fillStyle = '#8fd07a'; for (let k = 0; k < 14; k += 3) ctx.fillRect(x + k, y + 16 + (k % 2), 2, 3); }
-    R(ctx, '#1c1613', x, y - 3, 14, 2); R(ctx, '#c23a36', x, y - 3, Math.round(14 * e.pv / e.pvMax), 2); });
-  [['paladin', 80, 66], ['druide', 62, 68]].forEach(([k, x, y]) => { const h = heros[k]; if (!h) return;
-    if (h.pv <= 0) { ctx.globalAlpha = .45; }
-    grille(ctx, SPRITES[k], x - (touches[k] ? 2 : 0), y); ctx.globalAlpha = 1;
-    R(ctx, '#1c1613', x, y - 3, 14, 2); R(ctx, k === 'paladin' ? '#c9a227' : '#4f9a5b', x, y - 3, Math.round(14 * Math.max(0, h.pv) / h.pvMax), 2); });
+  // ---- cape (derrière) ----
+  if (type === 'paladin') { P(K, 7, 17, 4, 21); P('#1d3270', 8, 18, 3, 20); P('#2f4fa8', 8, 18, 1, 18); }
+  // ---- buste ----
+  if (type === 'paladin') {
+    P(K, 9, 16, 12, 16); P('#c9ced9', 10, 17, 10, 14); P('#8a91a3', 17, 17, 3, 14); P('#f4f6fb', 11, 18, 2, 6);
+    P('#2f4fa8', 12, 21, 6, 11); P('#1d3270', 16, 21, 2, 11); P('#e2b33c', 14, 23, 2, 6); P('#e2b33c', 13, 25, 4, 1); P('#a47a1c', 12, 31, 6, 1);   // tabard et croix d'or
+    P(K, 8, 15, 6, 5); P('#dfe3ec', 9, 16, 4, 3); P(K, 17, 15, 6, 5); P('#aeb5c4', 18, 16, 4, 3);   // épaulières
+    P('#6b4a2b', 10, 29, 10, 2); P('#e2b33c', 14, 29, 2, 2);   // ceinture
+  } else if (type === 'druide') {
+    const s = pas % 2 ? 1 : 0;
+    P(K, 9, 16, 12, 27); P('#3f8f4e', 10, 17, 10, 25); P('#27633a', 16, 17, 4, 25); P('#5aa866', 11, 18, 2, 10);
+    P('#8fd07a', 10, 17, 1, 1); P('#8fd07a', 14, 19, 2, 1); for (let y = 24; y < 42; y += 4) P('#27633a', 12 + s, y, 1, 3);
+    P('#e2b33c', 14, 20, 2, 2); P('#a47a1c', 10, 27, 10, 1);   // pendentif, ceinture
+    P('#8fd07a', 10, 41, 10, 1); P(K, 9, 42, 12, 1);
+  } else {
+    P(K, 9, 17, 12, 15); P('#8a5a3a', 10, 18, 10, 13); P('#5c3a24', 17, 18, 3, 13); P('#b08d5c', 11, 19, 1, 6); P('#3a2414', 10, 27, 10, 2); P('#c9a227', 14, 27, 2, 2);
+  }
+  // ---- bras ----
+  const bras = type === 'paladin' ? '#aeb5c4' : type === 'druide' ? '#3f8f4e' : '#7a4a2a';
+  if (opts.liee) { P(K, 11, 24, 8, 4); P(bras, 12, 25, 6, 2); P('#c9a66b', 13, 24, 4, 4); P('#8a6a3a', 14, 24, 1, 4); }
+  else { P(K, 19, 18 + (pas % 2), 4, 11); P(bras, 20, 19 + (pas % 2), 2, 9); P(pk, 20, 28 + (pas % 2), 2, 2); P(K, 7, 18 - (pas % 2), 4, 11); P(bras, 8, 19 - (pas % 2), 2, 9); P(pk, 8, 28 - (pas % 2), 2, 2); }
+  // ---- arme / objet ----
+  if (type === 'paladin' && !opts.liee) { P(K, 21, 14, 3, 18); P('#f4f6fb', 22, 15, 1, 14); P('#c9ced9', 22, 15, 1, 1); P('#e2b33c', 20, 28, 5, 1); P('#6b4a2b', 22, 29, 1, 3); }
+  if (type === 'druide' && !opts.liee) { P('#452f1b', 22, 8, 2, 34); P('#6b4a2b', 22, 8, 1, 34); P('#8fd07a', 21, 6, 4, 3); P('#5aa866', 20, 7, 1, 2); P('#eaff9a', 23, 5, 1, 1); }
+  if (type === 'brigand') {
+    const a = opts.arme;
+    if (a === 'hache') { P('#452f1b', 22, 14, 2, 18); P('#8a91a3', 23, 12, 5, 6); P('#c9ced9', 26, 12, 2, 6); }
+    else if (a === 'arc') { P('#6b4a2b', 23, 10, 1, 22); P('#6b4a2b', 22, 9, 1, 2); P('#6b4a2b', 22, 31, 1, 2); P('#e6dcc0', 21, 11, 1, 20); }
+    else if (a === 'gourdin') { P('#5c3a24', 22, 14, 3, 16); P('#452f1b', 21, 12, 5, 5); }
+    else { P('#c9ced9', 22, 22, 1, 7); P('#e2b33c', 21, 29, 3, 1); }
+  }
+  // ---- tête ----
+  P(K, 9, 5, 12, 12); P(pk, 10, 6, 10, 10); P(pS, 17, 6, 3, 10); P(pL, 11, 7, 3, 2);
+  if (type !== 'brigand') {   // oreilles d'elfe longues
+    P(K, 3, 8, 7, 3); P(pk, 4, 9, 6, 1); P(pL, 4, 9, 2, 1); P(K, 2, 7, 2, 1);
+    P(K, 20, 8, 7, 3); P(pS, 20, 9, 6, 1); P(K, 26, 7, 2, 1);
+  }
+  if (!dos) { P('#ffffff', 16, 10, 2, 2); P(type === 'druide' ? '#e8d36b' : type === 'paladin' ? '#7fd4ff' : '#2a1d14', 17, 10, 1, 2); P('#ffffff', 12, 10, 2, 2); P(type === 'druide' ? '#e8d36b' : type === 'paladin' ? '#7fd4ff' : '#2a1d14', 13, 10, 1, 2);
+    P(pS, 14, 13, 2, 1); if (type === 'druide') { P('#c05fa0', 11, 12, 1, 1); P('#c05fa0', 18, 12, 1, 1); } }
+  // cheveux / capuche
+  if (type === 'brigand') {
+    const col = opts.capuche || '#5c3a24'; P(K, 8, 3, 14, 6); P(col, 9, 4, 12, 4); P(K, 8, 8, 2, 8); P(col, 8, 8, 1, 7); P(K, 20, 8, 2, 8); P(col, 21, 8, 1, 7);
+    P('#9a2b27', 10, 12, 10, 4); P('#5f1917', 10, 15, 10, 1); P('#ffffff', 12, 10, 2, 1); P('#ffffff', 16, 10, 2, 1);
+  } else {
+    const [h1, h2] = C.cheveux;
+    P(K, 9, 3, 13, 5); P(h1, 10, 4, 11, 4); P(h2, 17, 4, 4, 4); P(h1, 9, 7, 3, 2); P('#ffffff', 12, 4, 3, 1);
+    P(K, 8, 7, 3, type === 'druide' ? 20 : 12); P(h1, 8, 8, 2, type === 'druide' ? 18 : 10); P(K, 20, 7, 3, type === 'druide' ? 20 : 12); P(h2, 21, 8, 1, type === 'druide' ? 18 : 10);
+    if (type === 'druide') { P('#8fd07a', 18, 4, 2, 2); P('#e8d36b', 19, 4, 1, 1); }   // fleur dans les cheveux
+  }
+  cache.set(cle, c); return c;
+}
+// dessine un personnage, pieds au point (x, y). dir : 1 regarde à droite, -1 à gauche
+export function perso(ctx, type, x, y, { dir = 1, pas = 0, alpha = 1, liee = false, arme, capuche, secoue = 0 } = {}) {
+  const c = silhouette(type, pas, { liee, arme, capuche });
+  ctx.save(); ctx.globalAlpha = alpha;
+  disque(ctx, 'rgba(0,0,0,.35)', x, y, 8, 2);   // ombre portée
+  if (dir < 0) { ctx.translate(Math.round(x + 15 + secoue), Math.round(y - 43)); ctx.scale(-1, 1); ctx.drawImage(c, 0, 0); }
+  else ctx.drawImage(c, Math.round(x - 15 + secoue), Math.round(y - 43));
+  ctx.restore();
+}
+export function dessinerScene(canvas, { lieu = 'embuscade', etape = 0 } = {}) {
+  const ctx = canvas.getContext('2d'); ctx.imageSmoothingEnabled = false;
+  if (lieu === 'carte') return decorCarte(ctx, etape);
+  if (lieu === 'camp') return decorCamp(ctx, 0);
+  decorEmbuscade(ctx, 0);
 }

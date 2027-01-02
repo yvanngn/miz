@@ -461,7 +461,7 @@ button.ennemi.mort { opacity: .35; }
 .rpg-icones { display: flex; gap: 4px; }
 .rpg-icones button { min-height: 0; width: 36px; height: 36px; padding: 0; font-size: 18px; background: rgba(0,0,0,.4); border: 1px solid #4a3b2c; box-shadow: none; }
 .jeu-rpg { position: relative; border: 2px solid #4a3b2c; border-radius: 6px; overflow: hidden; background: #000; touch-action: manipulation; }
-.jeu-rpg canvas { display: block; width: 100%; aspect-ratio: 192 / 108; image-rendering: pixelated; cursor: pointer; }
+.jeu-rpg canvas { display: block; width: 100%; aspect-ratio: 320 / 180; image-rendering: pixelated; cursor: pointer; }
 .calque { position: absolute; inset: 0; pointer-events: none; }
 .calque.actif { pointer-events: auto; cursor: pointer; }
 .bulle-rpg { position: absolute; max-width: 62%; padding: 6px 9px; background: #f4ead2; color: #241a12; border: 2px solid #14101a; border-radius: 8px; font-size: 13px; line-height: 1.3; box-shadow: 0 2px 0 #14101a; animation: apparaitDe .2s ease-out; }
@@ -481,3 +481,4 @@ button.ennemi.mort { opacity: .35; }
 .rpg-panneau[hidden] { display: none; }
 .histoire-ch p { margin: 4px 0; font-size: 14px; line-height: 1.45; }
 .rpg-icones button { width: 32px; height: 32px; font-size: 16px; }
+.bulle-rpg.gauche::after { left: auto; right: 22px; }

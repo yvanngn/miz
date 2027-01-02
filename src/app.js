@@ -252,7 +252,7 @@ async function vueRpg() {
     <div class="rpg-hud"><div id="hudP"></div><div class="rpg-icones"><button data-pan="histoire" title="L’histoire">📖</button><button data-pan="sac" title="Inventaire">🎒</button><button data-pan="carte" title="Carte">🗺️</button><button data-pan="des" title="Journal des dés">📜</button></div><div id="hudD"></div></div>
     <div id="jeu"></div><div id="aide" class="rpg-aide"></div><div id="barre" class="rpg-barre"></div><div id="panneau" class="rpg-panneau" hidden></div></div>`;
   brancherRetour();
-  const jeu = creerJeu($('#jeu'), { viser: i => { if (S.rpgBesoin !== 'ennemi') return; S.rpgCible = i; jeu.J.cibleVisee = i; barreActions(); }, sol: (x) => avancer(x) });
+  const jeu = creerJeu($('#jeu'), { viser: i => { if (S.rpgBesoin !== 'ennemi') return; S.rpgCible = i; jeu.J.cibleVisee = i; barreActions(); }, sol: () => {} });
   const J = jeu.J, vuKey = k => 'bulle_rpg_vu_' + k, dejaVu = k => { try { return !!localStorage.getItem(vuKey(k)); } catch { return true; } }, marquer = k => { try { localStorage.setItem(vuKey(k), '1'); } catch {} };
   let R = r, occupe = false;
   const hud = () => { for (const [id, k] of [['#hudP', 'paladin'], ['#hudD', 'druide']]) { const h = R.heros[k], pv = R.a.combat ? R.a.combat.pv[k] : h.pvMax;
@@ -260,16 +260,16 @@ async function vueRpg() {
   const aide = t => { $('#aide').textContent = t || ''; };
   function placer() {
     const a = R.a, c = a.combat, lieu = R.lieu; J.lieu = lieu; J.titre = null; J.montrerPv = !!c; J.cibleVisee = S.rpgCible ?? null;
-    const P = J.heros.paladin, D = J.heros.druide; P.attache = D.cache = P.dort = false;
+    const P = J.heros.paladin, D = J.heros.druide; P.attache = D.cache = P.dort = false; J.defile = false; D.liee = lieu === 'embuscade' && !c && !dejaVu('avant' + a.chapitre) && a.chapitre === 0;
     const pv = k => c ? c.pv[k] : R.heros[k].pvMax; P.pv = pv('paladin'); P.pvMax = R.heros.paladin.pvMax; D.pv = pv('druide'); D.pvMax = R.heros.druide.pvMax;
     if (c) J.ennemis = c.ennemis.map(x => ({ ...x, visible: true }));
     else if (lieu === 'embuscade' && R.chapitre) J.ennemis = R.chapitre.ennemis.map((n, i) => ({ nom: n, pv: 1, pvMax: 1, visible: dejaVu('avant' + a.chapitre) }));
     else J.ennemis = lieu === 'duel' ? [] : J.ennemis.map(x => ({ ...x, pv: 0 }));
     J.cachesVisibles = false;
-    if (lieu === 'duel') { D.x = D.vx = 64; D.y = 68; P.x = P.vx = 104; P.y = 66; J.ennemis = [0, 1, 2, 3].map(() => ({ pv: 0, pvMax: 1 })); }
-    else if (lieu === 'camp') { P.x = P.vx = 56; P.y = 66; P.attache = true; D.x = D.vx = 128; D.y = 70; D.dir = -1; J.ennemis = []; }
-    else if (c || dejaVu('avant' + a.chapitre)) { P.x = P.vx = 80; P.y = 66; D.x = D.vx = 62; D.y = 68; }
-    else if (P.x > 75) { P.x = P.vx = 14; D.x = D.vx = 0; }
+    if (lieu === 'duel') { D.x = D.vx = 120; D.y = 146; P.x = P.vx = 200; P.y = 144; J.ennemis = [0, 1, 2, 3].map(() => ({ pv: 0, pvMax: 1 })); }
+    else if (lieu === 'camp') { P.x = P.vx = 100; P.y = 152; P.attache = true; D.x = D.vx = 236; D.y = 154; D.dir = -1; J.ennemis = []; }
+    else if (c || dejaVu('avant' + a.chapitre)) { P.x = P.vx = 172; P.y = 142; D.x = D.vx = 146; D.y = 148; P.dir = D.dir = 1; }
+    else if (!J.enMarche) { P.x = P.vx = -12; P.y = 142; D.x = D.vx = -34; D.y = 148; }
     if (R.suite && !c) J.titre = 'À suivre…';
     if (a.fin === 'defaite' && !c) J.titre = 'Vous êtes tombés…';
   }
@@ -278,7 +278,7 @@ async function vueRpg() {
     if (!c) {
       if (R.suite) { b.innerHTML = ''; aide('La suite de l’histoire n’est pas encore écrite.'); return; }
       const pret = R.lieu === 'duel' ? dejaVu('avant' + a.chapitre) : dejaVu('avant' + a.chapitre);
-      if (!pret) { b.innerHTML = ''; aide(R.lieu === 'embuscade' ? '👆 Touche la route pour avancer' : ''); return; }
+      if (!pret) { b.innerHTML = ''; aide(''); return; }
       b.innerHTML = `<button class="plein" id="combat">⚔️ ${a.fin === 'defaite' ? 'Retenter' : R.lieu === 'duel' ? 'Commencer le duel' : 'Combattre'}</button>`; aide('');
       $('#combat').onclick = () => essai(async () => { R = await api('rpg_commencer'); S.rpgAction = S.rpgCible = null; placer(); hud(); barreActions(); });
       return;
@@ -304,32 +304,45 @@ async function vueRpg() {
     if (!a.combat && (a.fin === 'victoire' || a.fin === 'duel') && R.apres && !dejaVu(k)) {
       aide(''); $('#barre').innerHTML = '';
       const lignes = [...R.apres], avantCamp = [];
-      if (a.fin === 'duel') { J.lieu = 'duel'; J.heros.paladin.dort = true; J.heros.paladin.x = 104; J.heros.druide.x = 64; }
-      else { J.lieu = 'embuscade'; J.heros.paladin.x = 80; J.heros.druide.x = 62; }
-      for (const l of lignes) { if (l[0] === 'recit') { await jeu.pause(300); J.lieu = 'camp'; J.heros.paladin.dort = false; Object.assign(J.heros.paladin, { x: 56, vx: 56, y: 66, attache: true }); Object.assign(J.heros.druide, { x: 128, vx: 128, y: 70, dir: -1 }); } await jeu.dialogue([l]); }
+      if (a.fin === 'duel') { J.lieu = 'duel'; J.heros.paladin.dort = true; Object.assign(J.heros.paladin, { x: 200, vx: 200, y: 144 }); Object.assign(J.heros.druide, { x: 120, vx: 120, y: 146 }); }
+      else { J.lieu = 'embuscade'; Object.assign(J.heros.paladin, { x: 172, vx: 172, y: 142 }); Object.assign(J.heros.druide, { x: 146, vx: 146, y: 148 }); }
+      for (const l of lignes) { if (l[0] === 'recit') await jeu.fondu(() => { J.lieu = 'camp'; J.heros.paladin.dort = false; Object.assign(J.heros.paladin, { x: 100, vx: 100, y: 152, attache: true }); Object.assign(J.heros.druide, { x: 236, vx: 236, y: 154, dir: -1 }); }); await jeu.dialogue([l]); }
       marquer(k); placer(); barreActions();
     }
   }
-  async function avancer(x) {
+  async function avancer() {
     const a = R.a;
     if (a.combat || R.lieu !== 'embuscade' || dejaVu('avant' + a.chapitre) || occupe) return;
-    J.heros.paladin.vx = Math.min(80, x - 7); J.heros.druide.vx = Math.max(0, J.heros.paladin.vx - 18);
-    if (J.heros.paladin.vx >= 70) { occupe = true; aide(''); await jeu.pause(1400); await jeu.dialogue(R.chapitre.avant); J.ennemis.forEach(x => x.visible = true); marquer('avant' + a.chapitre); occupe = false; placer(); barreActions(); }
+    occupe = true; aide(''); J.enMarche = true;
+    J.heros.paladin.vx = 172; J.heros.druide.vx = 146; J.heros.paladin.dir = J.heros.druide.dir = 1;
+    await jeu.pause(4600);
+    await jeu.dialogue(R.chapitre.avant.slice(0, 4));
+    J.cachesVisibles = true; J.ennemis.forEach(x => x.visible = true); await jeu.pause(500);
+    await jeu.dialogue(R.chapitre.avant.slice(4)); J.heros.druide.liee = false;
+    marquer('avant' + a.chapitre); J.enMarche = false; occupe = false; placer(); barreActions();
   }
   // panneaux : inventaire, carte, journal des dés
   $$('[data-pan]').forEach(b => b.onclick = () => { const p = $('#panneau'), q = b.dataset.pan; if (!p.hidden && p.dataset.q === q) { p.hidden = true; return; } p.dataset.q = q; p.hidden = false;
     const a = R.a, noms = { [moi]: 'Toi', [lui]: nomLui };
     p.innerHTML = q === 'histoire' ? `<b>📖 L’histoire jusqu’ici</b>${(R.histoire || []).map(h => `<div class="histoire-ch"><div class="etiquette">${e(h.titre)}${h.actuel ? ' · en cours' : ''}</div>${h.fait ? `<p>${e(h.resume)}</p>` : h.recit.map(x => `<p>${e(x)}</p>`).join('')}</div>`).join('')}${R.suite ? '<p class="doux">À suivre…</p>' : ''}<button class="leger" id="revoirIntro">▶ Revoir l’introduction</button>`
       : q === 'sac' ? `<div class="ligne entre"><b>🎒 Inventaires</b><span>🪙 ${a.or || 0}</span></div>${['paladin', 'druide'].map(k => `<div><b>${k === 'paladin' ? '🛡️' : '🌿'} ${noms[k]}</b><div class="sac">${Object.entries(a.inv[k] || {}).filter(([, n]) => n > 0).map(([o, n]) => `<div class="case-sac"><img src="${imageObjet(o, 4)}" alt=""><span>${e(R.nomsObjets[o] || o)}</span>${n > 1 ? `<i>×${n}</i>` : ''}</div>`).join('')}</div></div>`).join('')}${R.recharge?.lune > 0 ? `<p class="doux">🌙 Sommeil de la lune : se recharge encore ${R.recharge.lune} chapitre${R.recharge.lune > 1 ? 's' : ''}.</p>` : ''}`
-      : q === 'carte' ? `<b>🗺️ La route du donjon</b><canvas id="carteC" width="192" height="108"></canvas>`
+      : q === 'carte' ? `<b>🗺️ La route du donjon</b><canvas id="carteC" width="320" height="180"></canvas>`
       : `<b>📜 Journal des dés</b>${[...(a.log || [])].filter(x => x.t === 'tour').reverse().slice(0, 8).map(t => `<div class="etiquette" style="margin-top:8px">Tour ${t.n}</div><ul class="des-rpg">${t.lignes.map(l => ligneRpg(l, { [moi]: 'Toi', [lui]: nomLui })).join('')}</ul>`).join('') || '<p class="doux">Pas encore de combat.</p>'}`;
     if (q === 'carte') dessinerScene($('#carteC'), { lieu: 'carte', etape: a.chapitre });
     p.insertAdjacentHTML('beforeend', '<button class="leger" id="fermerPan">Fermer</button>');
-    $('#revoirIntro')?.addEventListener('click', async () => { p.hidden = true; occupe = true; await intro(); occupe = false; }); $('#fermerPan').onclick = () => { p.hidden = true; };
+    $('#revoirIntro')?.addEventListener('click', async () => { p.hidden = true; occupe = true; await intro(); occupe = false; placer(); barreActions(); }); $('#fermerPan').onclick = () => { p.hidden = true; };
   });
-  async function intro() { const ch = (R.histoire || [])[0]; if (!ch) return; J.titre = null; await jeu.dialogue(ch.recit.map(x => ['recit', x])); marquer('intro'); placer(); }
+  async function intro() {
+    const ch = (R.histoire || [])[0]; if (!ch) return;
+    J.lieu = 'route'; J.defile = true; J.ennemis = []; J.montrerPv = false; J.titre = 'La Chronique';
+    Object.assign(J.heros.paladin, { x: 176, vx: 176, y: 146, dir: 1 }); Object.assign(J.heros.druide, { x: 148, vx: 148, y: 150, dir: 1, liee: true });
+    await jeu.pause(1800); J.titre = null;
+    await jeu.dialogue(ch.recit.slice(0, -1).map(x => ['recit', x]));
+    await jeu.pause(1200); await jeu.fondu(() => { marquer('intro'); placer(); });
+  }
   placer(); hud(); barreActions();
-  if (!dejaVu('intro') && !R.a.combat && !R.a.tour && R.a.chapitre === 0) { occupe = true; J.titre = 'La Chronique'; await jeu.pause(1200); await intro(); occupe = false; barreActions(); }
+  if (!dejaVu('intro') && !R.a.combat && !R.a.tour && R.a.chapitre === 0) { occupe = true; await intro(); occupe = false; }
+  if (!R.a.combat && R.lieu === 'embuscade' && R.chapitre && !dejaVu('avant' + R.a.chapitre)) avancer();
   // dialogue d'ouverture du duel (pas de marche)
   if (!R.a.combat && R.lieu === 'duel' && R.chapitre && !dejaVu('avant' + R.a.chapitre)) { occupe = true; await jeu.pause(500); await jeu.dialogue(R.chapitre.avant); marquer('avant' + R.a.chapitre); occupe = false; barreActions(); }
   else apres();
