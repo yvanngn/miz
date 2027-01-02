@@ -224,7 +224,7 @@ function ligneRpg(l, noms) {
   if (l.t === 'recit') return `<li class="doux">${e(l.txt)}</li>`;
   return `<li class="doux">${qui} ${e(l.txt)}</li>`;
 }
-const SCEAU_VISIBLE = false;   // la tuile du parchemin est cachée à Céline pour l'instant (décision d'Yvan)
+const SCEAU_VISIBLE = true;   // la tuile du parchemin scellé est visible pour Céline (décision d'Yvan, 02/01)
 // Le sceau : logigramme à résoudre pour ouvrir la Chronique (grilles à cocher gardées sur l'appareil)
 async function vueSceau() {
   const z = await essai(() => api('rpg_sceau')); if (!z || S.tab !== 'jeux' || S.sous !== 'sceau') return;
