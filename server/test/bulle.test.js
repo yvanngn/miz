@@ -221,6 +221,23 @@ test('duo d’espions : clés cachées, indice, agents, assassin', async () => {
   const n2 = await db.duoNouvelle(A); assert.equal(n2.passees.length, 1); assert.equal(n2.passees[0].etat, 'perdu'); assert.ok(n2.passees[0].histo.length >= 4); assert.equal(n2.bilan.perdues, 1);
 });
 
+test('la Chronique : un tour se joue quand les deux ont choisi, dés et progression', async () => {
+  const { resoudre, lancerCombat, nouvelleAventure } = await import('../rpg.js');
+  assert.equal(await db.rpgAcces({ nom: 'Céline', couple_id: A.couple_id }), false); assert.equal(await db.rpgAcces({ nom: 'Yvan', couple_id: A.couple_id }), true);
+  let e = await db.rpgEtat(A); assert.equal(e.role, 'paladin'); assert.equal((await db.rpgEtat(B)).role, 'druide'); assert.ok(e.chapitre.recit.length);
+  await db.rpgCommencer(A); await assert.rejects(db.rpgCommencer(B), /déjà/);
+  let r = await db.rpgAgir(A, { action: 'frapper', cible: 0 }); assert.equal(r.lignes, null); assert.ok(r.attendLautre);
+  r = await db.rpgAgir(B, { action: 'soigner', cible: 'paladin' }); assert.ok(r.lignes.length >= 3); assert.equal(r.a.tour, 1); assert.ok(r.lignes.some(l => l.t === 'jet' && l.de >= 1 && l.de <= 20));
+  // combat complet avec des dés toujours à 20 : victoire et XP
+  const a = lancerCombat(nouvelleAventure()); let n = 0;
+  while (a.combat && n++ < 20) { a.combat.choix = { paladin: { action: 'frapper', cible: 0 }, druide: { action: 'ours', cible: 1 } }; resoudre(a, () => .99); }
+  assert.equal(a.fin, 'victoire'); assert.equal(a.chapitre, 1); assert.equal(a.heros.paladin.xp, 60);
+  // dés toujours à 1 côté héros, 20 côté ennemis : défaite possible, et personne ne soigne à terre
+  const b = lancerCombat(nouvelleAventure()); n = 0;
+  while (b.combat && n++ < 40) { b.combat.choix = { paladin: { action: 'bouclier' }, druide: { action: 'racines', cible: 0 } }; resoudre(b, () => 0); }
+  assert.ok(b.fin === 'defaite' || b.combat);
+});
+
 test('comptes par défaut : Yvan et Céline, code choisi à la première entrée', async () => {
   await db.pool.query('truncate bulle_couples cascade'); await db.migrate();
   assert.deepEqual((await db.profils()).map(p => [p.nom, p.pin]), [['Yvan', false], ['Céline', false]]);

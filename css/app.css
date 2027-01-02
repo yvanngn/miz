@@ -371,3 +371,47 @@ button.refaire.oui { color: var(--or-clair); border-color: var(--or); background
 .nos-parties > summary::after { content: ' ▾'; }
 .nos-parties[open] > summary::after { content: ' ▴'; }
 .nos-parties[open] > summary { margin-bottom: 8px; }
+
+/* La Chronique */
+.recit p { margin: 8px 0; font-size: 15px; line-height: 1.5; }
+.recit summary { cursor: pointer; }
+.duo-heros { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+.fiche-h { background: rgba(0,0,0,.35); border: 1px solid #3b3026; border-radius: 6px; padding: 8px; display: grid; gap: 5px; font-size: 13px; }
+.fiche-h.paladin { border-top: 3px solid #c9a227; } .fiche-h.druide { border-top: 3px solid #4f9a5b; }
+.fiche-h.ko { filter: grayscale(1) brightness(.7); }
+.rj { display: block; width: 100%; position: relative; height: 16px; background: #1c1613; border: 1px solid #3b3026; border-radius: 3px; overflow: hidden; }
+.rj i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#c23a36, #7d1f1d); transition: width .6s; }
+.rj.xp { height: 8px; } .rj.xp i { background: linear-gradient(#e2c46a, #a1842f); } .rj.xp span { display: none; }
+.rj span { position: relative; display: block; text-align: center; font-size: 11px; line-height: 14px; color: #fff; text-shadow: 0 1px 2px #000; }
+.ennemis { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
+button.ennemi { display: grid; gap: 4px; padding: 8px 6px; min-height: 0; text-align: left; font-size: 13px; background: rgba(60,10,12,.5); border: 1px solid #5a2a26; box-shadow: none; }
+button.ennemi.vise { outline: 2px solid var(--or-clair); }
+button.ennemi.mort { opacity: .35; }
+.actions-rpg { display: grid; gap: 6px; }
+.actions-rpg button { display: grid; text-align: left; gap: 2px; padding: 8px 12px; min-height: 0; }
+.actions-rpg button .doux { font-size: 12px; font-weight: 400; }
+.actions-rpg button.actif, [data-soin].actif { outline: 2px solid var(--or-clair); }
+.des-rpg { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; font-size: 14px; }
+.des-rpg li { display: flex; gap: 8px; align-items: flex-start; }
+.des-rpg li.ennemi { color: #e7b3a8; }
+.des-rpg li.fin { color: var(--or-clair); font-weight: 700; }
+.d20, .d6 { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; font-weight: 800; font-size: 13px; color: #1b1410; background: #e9dcc0; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+.d6 { width: 24px; height: 24px; clip-path: none; border-radius: 5px; background: #cfe8c8; }
+.d20.crit { background: #f2c94c; } .d20.fumble { background: #8a2b2b; color: #fff; }
+.des-rpg.roule li { opacity: 0; animation: apparaitDe .45s ease-out forwards; }
+.des-rpg.roule li .d20, .des-rpg.roule li .d6 { animation: rouleDe .6s ease-out; }
+.des-rpg.roule li:nth-child(1) { animation-delay: 0.00s; }
+.des-rpg.roule li:nth-child(2) { animation-delay: 0.35s; }
+.des-rpg.roule li:nth-child(3) { animation-delay: 0.70s; }
+.des-rpg.roule li:nth-child(4) { animation-delay: 1.05s; }
+.des-rpg.roule li:nth-child(5) { animation-delay: 1.40s; }
+.des-rpg.roule li:nth-child(6) { animation-delay: 1.75s; }
+.des-rpg.roule li:nth-child(7) { animation-delay: 2.10s; }
+.des-rpg.roule li:nth-child(8) { animation-delay: 2.45s; }
+.des-rpg.roule li:nth-child(9) { animation-delay: 2.80s; }
+.des-rpg.roule li:nth-child(10) { animation-delay: 3.15s; }
+.des-rpg.roule li:nth-child(11) { animation-delay: 3.50s; }
+.des-rpg.roule li:nth-child(12) { animation-delay: 3.85s; }
+@keyframes apparaitDe { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes rouleDe { 0% { transform: rotate(-200deg) scale(.5); } 70% { transform: rotate(20deg) scale(1.1); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .des-rpg.roule li, .des-rpg.roule li .d20, .des-rpg.roule li .d6 { animation: none; opacity: 1; } }

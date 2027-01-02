@@ -1,5 +1,6 @@
 // Pour nous — accès à la base (PostgreSQL). Toutes les règles (qui voit quoi, quand) sont ici, côté serveur.
 import pg from 'pg';
+import * as RPG from './rpg.js';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { MOTS, pick, questionDuJour, couleurs, proche, quizDuJour, NB_QUIZ, simple, MOTS_DUO } from './contenu.js';
@@ -136,12 +137,14 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       }
       const prochain = await one('select id, debut::text, fin::text, titre from bulle_evenements where couple_id = $1 and fin >= $2 order by debut limit 1', [c.id, j]);
       const dp = await one('select etat, donneur, indice from bulle_duo where couple_id = $1 order by created_at desc limit 1', [c.id]);
+      const rp = await one('select etat from bulle_rpg where couple_id = $1', [c.id]);
+      const rpg = !(await this.rpgAcces(moi)) ? { cache: true } : rp?.etat?.combat ? { a_moi: !rp.etat.combat.choix?.[await this.roleDe(moi)] } : null;
       const duo = dp && { etat: dp.etat, donneur_moi: dp.donneur === moi.id, a_moi: dp.etat === 'jeu' && (dp.donneur === moi.id ? !dp.indice : !!dp.indice) };
       // dernière action de l'autre, par onglet (pour les pastilles)
       const activite = lui ? await one(`select
         greatest((select max(created_at) from bulle_reponses where membre_id = $1), (select max(a) from bulle_humeurs where membre_id = $1), (select max(created_at) from bulle_mots where auteur_id = $1)) as jour,
         greatest((select max(fini_a) from bulle_wordle where membre_id = $1), (select max(fini_a) from bulle_culture where membre_id = $1), (select max(created_at) from bulle_blind where auteur_id = $1),
-          (select max(fini_a) from bulle_blind_rep where membre_id = $1), (select max(updated_at) from bulle_duo where couple_id = $2 and histo -> -1 ->> 'par' = $1::text)) as jeux,
+          (select max(fini_a) from bulle_blind_rep where membre_id = $1), (select max(updated_at) from bulle_duo where couple_id = $2 and histo -> -1 ->> 'par' = $1::text), (select updated_at from bulle_rpg where couple_id = $2 and dernier = $1)) as jeux,
         greatest((select max(created_at) from bulle_avoir where auteur_id = $1), (select max(a) from bulle_avoir_note where membre_id = $1)) as avoir,
         (select max(updated_at) from bulle_evenements where couple_id = $2 and coalesce(modifie_par, auteur_id) = $1) as nous`, [lui.id, c.id]) : {};
       const hasard = await one("select id, titre, genre from bulle_avoir where couple_id = $1 and statut = 'a_voir' order by random() limit 1", [c.id]);
@@ -155,7 +158,7 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
         mots: mots.map(m => (!m.de_moi && m.ouvrir_le && m.ouvrir_le > j)
           ? { id: m.id, de_moi: false, scelle: true, ouvrir_le: m.ouvrir_le } : m),
         serie,
-        hasard, prochain, duo, activite,
+        hasard, prochain, duo, rpg, activite,
         jeux: await this.jeuxEnAttente(moi),
       };
     },
@@ -427,6 +430,55 @@ export function createDb(url, { now = () => Date.now(), push = null } = {}) {
       return n;
     },
     // Appelé chaque minute par le serveur : rappel du soir et mots scellés qui s'ouvrent
+    // ---------- La Chronique (jeu de rôle coopératif) ----------
+    // Céline (druide guérisseuse) est la druide, Yvan le paladin ; pour d'autres prénoms, le premier compte créé est le paladin
+    async roleDe(m) {
+      if (TITRES[m.nom]) return /druide/i.test(TITRES[m.nom]) ? 'druide' : 'paladin';
+      const l = await all('select id from bulle_membres where couple_id = $1 order by created_at, id', [m.couple_id]);
+      return l[0]?.id === m.id ? 'paladin' : 'druide';
+    },
+    // Accès : verrouillée pour Céline tant que l'accès n'est pas ouvert (elle devra trouver un mot de passe)
+    async rpgAcces(moi) {
+      if (!/druide/i.test(TITRES[moi.nom] || '')) return true;
+      return !!(await one('select ouvert from bulle_rpg where couple_id = $1', [moi.couple_id]))?.ouvert;
+    },
+    async rpgEtat(moi) {
+      if (!(await this.rpgAcces(moi))) throw new Refus('Ce jeu est encore scellé…');
+      let r = await one('select * from bulle_rpg where couple_id = $1', [moi.couple_id]);
+      if (!r) { await q('insert into bulle_rpg (couple_id, etat) values ($1, $2) on conflict do nothing', [moi.couple_id, JSON.stringify(RPG.nouvelleAventure())]); r = await one('select * from bulle_rpg where couple_id = $1', [moi.couple_id]); }
+      const a = r.etat, role = await this.roleDe(moi), ch = RPG.CHAPITRES[a.chapitre];
+      return { role, a, chapitre: ch ? { titre: ch.titre, recit: ch.recit } : null, suite: !ch,
+        actions: RPG.ACTIONS, heros: Object.fromEntries(['paladin', 'druide'].map(k => [k, { ...RPG.HEROS[k], ...RPG.statsHeros(k, a.heros[k]), ...a.heros[k], xpNiveau: RPG.XP_NIVEAU(a.heros[k].niveau) }])),
+        choisi: !!a.combat?.choix?.[role], attendLautre: !!a.combat && !!a.combat.choix?.[role] && !a.combat.choix?.[role === 'paladin' ? 'druide' : 'paladin'] };
+    },
+    async rpgCommencer(moi) {
+      const r = await this.rpgEtat(moi), a = r.a;
+      if (a.combat) throw new Refus('Le combat est déjà lancé');
+      if (!RPG.CHAPITRES[a.chapitre]) throw new Refus('La suite de l’histoire n’est pas encore écrite');
+      RPG.lancerCombat(a);
+      await q('update bulle_rpg set etat = $2, dernier = $3, updated_at = now() where couple_id = $1', [moi.couple_id, JSON.stringify(a), moi.id]);
+      await prevenir(moi, 'jeux', '⚔️ Embuscade !', `${moi.nom} a engagé le combat dans la Chronique. À toi de jouer !`, 'jeux');
+      return this.rpgEtat(moi);
+    },
+    async rpgAgir(moi, { action, cible }) {
+      const r = await this.rpgEtat(moi), a = r.a, role = r.role, c = a.combat;
+      if (!c) throw new Refus('Pas de combat en cours');
+      if (!RPG.ACTIONS[role][action]) throw new Refus('Action inconnue');
+      if (c.pv[role] <= 0 && action !== 'soigner') { /* héros à terre : son tour passe */ }
+      c.choix[role] = { action, cible: cible == null ? null : String(cible).match(/^\d+$/) ? +cible : cible };
+      const autreRole = role === 'paladin' ? 'druide' : 'paladin';
+      if (c.pv[autreRole] <= 0) c.choix[autreRole] = { action: autreRole === 'paladin' ? 'bouclier' : 'soigner', cible: null };
+      if (c.pv[role] <= 0) c.choix[role] = { action: role === 'paladin' ? 'bouclier' : 'soigner', cible: null };
+      let lignes = null;
+      if (c.choix.paladin && c.choix.druide) {
+        lignes = RPG.resoudre(a, Math.random); a.tour = (a.tour || 0) + 1;
+        a.log = [...(a.log || []), { t: 'tour', n: a.tour, lignes, a: new Date(now()).toISOString() }].slice(-60);
+        await prevenir(moi, 'jeux', a.fin === 'victoire' ? '⚔️ Victoire !' : a.fin === 'defaite' ? '⚔️ Défaite…' : '⚔️ Le tour est joué', a.fin ? 'Ouvre la Chronique pour voir la fin du combat.' : 'Les dés ont parlé. À toi de choisir ta prochaine action.', 'jeux');
+      } else await prevenir(moi, 'jeux', `⚔️ ${moi.nom} a choisi son action`, 'Choisis la tienne pour lancer les dés.', 'jeux');
+      await q('update bulle_rpg set etat = $2, dernier = $3, updated_at = now() where couple_id = $1', [moi.couple_id, JSON.stringify(a), moi.id]);
+      return { ...(await this.rpgEtat(moi)), lignes };
+    },
+
     // ---------- Duo d'espions (coopératif, façon Codenames Duo) ----------
     async duoEtat(moi) {
       const p = await one('select * from bulle_duo where couple_id = $1 order by created_at desc limit 1', [moi.couple_id]);

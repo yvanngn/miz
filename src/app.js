@@ -182,6 +182,7 @@ async function vueJeux() {
   if (S.sous === 'quiz') return vueQuiz();
   if (S.sous === 'blind') return vueBlind();
   if (S.sous === 'duo') return vueDuo();
+  if (S.sous === 'rpg') return vueRpg();
   const [a, sc] = await Promise.all([essai(chargerAccueil), essai(() => api('scores'))]); if (!a || S.tab !== 'jeux') return;
   const j = a.jeux, lui = a.lui;
   const ligne = (t, f) => `<span>${t}</span><b>${f(sc.moi)}</b><b>${sc.lui ? f(sc.lui) : '–'}</b>`;
@@ -197,6 +198,7 @@ async function vueJeux() {
     </div>
     <div class="etiquette">Ensemble, en équipe</div>
     <div class="tuiles">
+      ${a.rpg?.cache ? '' : `<button class="tuile large" data-jeu="rpg"><span class="ic">⚔️</span><div><b>La Chronique</b><div class="doux">${a.rpg ? (a.rpg.a_moi ? 'Combat en cours : à toi d’agir' : 'Combat en cours : on attend l’autre') : 'Jeu de rôle à deux : paladin et druide'}</div></div>${a.rpg?.a_moi ? '<i class="badge">!</i>' : ''}</button>`}
       <button class="tuile large" data-jeu="duo"><span class="ic">🕵️</span><div><b>Duo d’espions</b><div class="doux">${duoTexte(a.duo)}</div></div>${a.duo?.a_moi ? '<i class="badge">!</i>' : ''}</button>
     </div>
     ${sc ? `<section class="carte pile"><div class="etiquette">Tableau des scores</div>
@@ -207,6 +209,53 @@ async function vueJeux() {
       ${ligne('Morceaux devinés', s => `${s.blind_ok}/${s.blind_nb}`)}</div></section>` : ''}
   </div>`;
   $$('[data-jeu]').forEach(b => b.onclick = () => aller('jeux', b.dataset.jeu));
+}
+
+// La Chronique : jeu de rôle coopératif (paladin et druide), dés visibles
+const barre = (v, max, cls = '') => `<div class="rj ${cls}"><i style="width:${Math.max(0, Math.min(100, 100 * v / max))}%"></i><span>${v} / ${max}</span></div>`;
+function ligneRpg(l, noms) {
+  const qui = l.qui === 'paladin' ? `🛡️ ${noms.paladin}` : l.qui === 'druide' ? `🌿 ${noms.druide}` : l.qui === 'ennemi' ? '🗡️' : '';
+  if (l.t === 'jet') return `<li class="${l.qui === 'ennemi' ? 'ennemi' : ''}"><span class="d20 ${l.crit ? 'crit' : l.de === 1 ? 'fumble' : ''}">${l.de}</span><span>${qui} <b>${e(l.action)}</b> ${l.total !== l.de ? `(${l.de} + ${l.total - l.de} = ${l.total} contre ${l.seuil})` : `(contre ${l.seuil})`} : ${e(l.txt)}</span></li>`;
+  if (l.t === 'soin') return `<li><span class="d6">${l.des[0]}</span><span class="d6">${l.des[1]}</span><span>${qui} ${e(l.txt)}</span></li>`;
+  if (l.t === 'fin') return `<li class="fin">🏆 ${e(l.txt)}</li>`;
+  if (l.t === 'recit') return `<li class="doux">${e(l.txt)}</li>`;
+  return `<li class="doux">${qui} ${e(l.txt)}</li>`;
+}
+async function vueRpg(anim = false) {
+  const r = await essai(() => api('rpg')); if (!r || S.tab !== 'jeux' || S.sous !== 'rpg') return;
+  const acc = S.acc || await essai(chargerAccueil), a = r.a, c = a.combat, moi = r.role, lui = moi === 'paladin' ? 'druide' : 'paladin';
+  const noms = { [moi]: 'Toi', [lui]: e(acc?.lui?.nom || 'l’autre') };
+  const fiche = k => { const h = r.heros[k], pv = c ? c.pv[k] : h.pvMax; return `<div class="fiche-h ${k} ${c && pv <= 0 ? 'ko' : ''}"><div><b>${k === 'paladin' ? '🛡️ Paladin' : '🌿 Druide'}</b> <span class="doux">niv. ${h.niveau}</span><div class="doux">${noms[k]}</div></div>
+    ${barre(pv, h.pvMax, 'pv')}${barre(h.xp, h.xpNiveau, 'xp')}<div class="doux" style="font-size:12px">Armure ${h.armure} · Attaque +${h.attaque}</div></div>`; };
+  const dernier = [...(a.log || [])].reverse().find(x => x.t === 'tour');
+  const recit = r.chapitre ? `<details class="carte recit" ${c || a.tour ? '' : 'open'}><summary><b>📜 ${e(r.chapitre.titre)}</b></summary>${r.chapitre.recit.map(p => `<p>${e(p)}</p>`).join('')}</details>` : '';
+  let scene;
+  if (c) {
+    const ch = c.choix || {}, fait = r.choisi;
+    scene = `<section class="carte pile"><div class="etiquette">Combat · tour ${c.tour}</div>
+      <div class="ennemis">${c.ennemis.map(x => `<button class="ennemi ${x.pv <= 0 ? 'mort' : ''} ${S.rpgCible === x.id ? 'vise' : ''}" data-cible="${x.id}" ${x.pv <= 0 ? 'disabled' : ''}><b>🗡️ ${e(x.nom)} ${x.id + 1}</b>${x.entrave ? '<span class="doux">🌱 entravé</span>' : ''}${barre(x.pv, x.pvMax, 'pv')}</button>`).join('')}</div>
+      ${fait ? `<p class="doux">✅ Ton action est choisie. ${r.attendLautre ? `On attend ${noms[lui]} pour lancer les dés…` : ''}</p>`
+        : c.pv[moi] <= 0 ? `<p class="doux">Tu es à terre… ${moi === 'paladin' ? 'La druide peut te soigner.' : 'Le paladin doit tenir seul.'}</p><button class="contour" data-act="${moi === 'paladin' ? 'bouclier' : 'soigner'}">Passer mon tour</button>`
+        : `<div class="etiquette">Ton action</div><div class="actions-rpg">${Object.entries(r.actions[moi]).map(([k, x]) => `<button class="contour ${S.rpgAction === k ? 'actif' : ''}" data-act="${k}"><b>${x.nom}</b><span class="doux">${e(x.aide)}</span></button>`).join('')}</div>
+          ${S.rpgAction && r.actions[moi][S.rpgAction].cible === 'ennemi' ? '<p class="doux">Touche l’ennemi à viser, puis confirme.</p>' : ''}
+          ${S.rpgAction && r.actions[moi][S.rpgAction].cible === 'heros' ? `<div class="ligne" style="gap:8px"><button class="contour ${S.rpgCible === 'paladin' ? 'actif' : ''}" data-soin="paladin">Le paladin (${c.pv.paladin} PV)</button><button class="contour ${S.rpgCible === 'druide' ? 'actif' : ''}" data-soin="druide">Moi-même (${c.pv.druide} PV)</button></div>` : ''}
+          <button class="plein" id="valider" ${S.rpgAction && (r.actions[moi][S.rpgAction].cible == null || S.rpgCible != null) ? '' : 'disabled'}>🎲 Valider mon action</button>`}
+      ${ch[lui] ? `<p class="doux">${noms[lui]} a choisi son action (secrète jusqu’aux dés).</p>` : ''}</section>`;
+  } else if (r.suite) scene = `<section class="carte pile rose"><h3>À suivre…</h3><p class="doux">La suite de l’histoire n’est pas encore écrite.</p></section>`;
+  else scene = `<section class="carte pile">${a.fin === 'defaite' ? '<h3>💀 Vous êtes tombés…</h3><p class="doux">Relevez-vous et retentez le combat.</p>' : ''}<button class="plein" id="combat">⚔️ ${a.fin === 'defaite' ? 'Retenter le combat' : 'Affronter l’embuscade'}</button></section>`;
+  app.innerHTML = `<div class="pile apparait">${retour('jeux', 'Jeux')}<h1>La Chronique</h1>${recit}
+    ${a.fin === 'victoire' ? `<section class="carte rose"><h3>🏆 Victoire !</h3><p class="doux">Les brigands sont vaincus.</p></section>` : ''}
+    <div class="duo-heros">${fiche('paladin')}${fiche('druide')}</div>${scene}
+    ${dernier ? `<section class="carte pile"><div class="etiquette">Dernier tour · les dés</div><ul class="des-rpg ${anim ? 'roule' : ''}">${dernier.lignes.map(l => ligneRpg(l, noms)).join('')}</ul></section>` : ''}
+    ${(a.log || []).filter(x => x.t === 'tour').length > 1 ? `<details class="carte"><summary><b>Tours précédents</b></summary>${[...a.log].filter(x => x.t === 'tour').reverse().slice(1).map(t => `<div class="etiquette" style="margin-top:10px">Tour ${t.n}</div><ul class="des-rpg">${t.lignes.map(l => ligneRpg(l, noms)).join('')}</ul>`).join('')}</details>` : ''}</div>`;
+  brancherRetour();
+  $('#combat')?.addEventListener('click', () => essai(async () => { await api('rpg_commencer'); S.rpgAction = S.rpgCible = null; vueRpg(); }));
+  $$('[data-act]').forEach(b => b.onclick = () => { S.rpgAction = b.dataset.act; S.rpgCible = null; if (b.textContent.includes('Passer')) return envoyer(); vueRpg(); });
+  $$('.ennemi[data-cible]').forEach(b => b.onclick = () => { if (!S.rpgAction || r.actions[moi][S.rpgAction]?.cible !== 'ennemi') return toast('Choisis d’abord une action'); S.rpgCible = +b.dataset.cible; vueRpg(); });
+  $$('[data-soin]').forEach(b => b.onclick = () => { S.rpgCible = b.dataset.soin; vueRpg(); });
+  const envoyer = () => essai(async () => { const x = await api('rpg_agir', { action: S.rpgAction, cible: S.rpgCible }); S.rpgAction = S.rpgCible = null;
+    if (x.lignes) { toast('🎲 Les dés roulent !'); vueRpg(true); } else { toast('Action choisie ✅'); vueRpg(); } });
+  $('#valider')?.addEventListener('click', envoyer);
 }
 
 // Duo d'espions (coopératif, façon Codenames Duo)
@@ -728,7 +777,7 @@ function brancherNotifs(refaire) {
 function demarrer() {
   if (!connecte()) return entree();
   tabs.hidden = false;
-  const [h, sous] = location.hash.slice(1).split('/'); aller(['jour', 'jeux', 'journal', 'avoir', 'nous'].includes(h) ? h : 'jour', h === 'jeux' && ['wordle', 'quiz', 'blind', 'duo'].includes(sous) ? sous : null);
+  const [h, sous] = location.hash.slice(1).split('/'); aller(['jour', 'jeux', 'journal', 'avoir', 'nous'].includes(h) ? h : 'jour', h === 'jeux' && ['wordle', 'quiz', 'blind', 'duo', 'rpg'].includes(sous) ? sous : null);
   if (h) history.replaceState(null, '', location.pathname);
 }
 // Rafraîchit l'écran du jour quand on revient sur l'application (l'autre a peut-être répondu)

@@ -209,3 +209,12 @@ create table if not exists bulle_duo (
 create index if not exists bulle_duo_couple on bulle_duo(couple_id, created_at desc);
 alter table bulle_duo add column if not exists histo jsonb not null default '[]';   -- [{ t: indice|carte|stop, par, mot, nombre, i, c, a }]
 alter table bulle_humeurs add column if not exists a timestamptz default now();
+
+-- La Chronique (jeu de rôle coopératif) : une aventure par couple
+create table if not exists bulle_rpg (
+  couple_id uuid primary key references bulle_couples(id) on delete cascade,
+  etat jsonb not null,
+  dernier uuid,                 -- dernier joueur à avoir agi (pastilles)
+  updated_at timestamptz not null default now()
+);
+alter table bulle_rpg add column if not exists ouvert boolean not null default false;   -- la Chronique visible par la druide (plus tard : mot de passe)
