@@ -482,3 +482,9 @@ button.ennemi.mort { opacity: .35; }
 .histoire-ch p { margin: 4px 0; font-size: 14px; line-height: 1.45; }
 .rpg-icones button { width: 32px; height: 32px; font-size: 16px; }
 .bulle-rpg.gauche::after { left: auto; right: 22px; }
+
+.rpg-etat { background: rgba(0,0,0,.35); border: 1px solid #4a3b2c; border-radius: 6px; padding: 8px 10px; display: grid; gap: 4px; font-size: 13px; }
+.rpg-etat .faire { margin: 0; font-size: 14px; }
+.rpg-etat summary { cursor: pointer; color: var(--doux); font-size: 12px; }
+.rpg-etat ul { margin: 6px 0 0; padding-left: 4px; list-style: none; display: grid; gap: 3px; }
+.rpg-etat .dg { color: #ff7a6a; font-weight: 800; } .rpg-etat .sn { color: #8fe08a; font-weight: 800; }
